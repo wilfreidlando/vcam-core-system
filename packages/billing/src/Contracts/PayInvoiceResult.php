@@ -20,5 +20,12 @@ final readonly class PayInvoiceResult
         public bool $requiresAction = false,
         public ?string $paymentUrl = null,
         public ?string $actionHint = null,
+        /**
+         * `true` when the payment went through the built-in simulator
+         * (ADR-0066): no real money, and **no reconciliation** — the
+         * reconciliation asks the provider, and a simulated payment has
+         * none to ask.
+         */
+        public bool $simulated = false,
     ) {}
 }

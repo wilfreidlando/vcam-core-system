@@ -234,9 +234,13 @@ final class BillingResponses
      */
     public const PAY_INVOICE = 'array{'
         .'payment: '.self::INVOICE_PAYMENT.', '
+        .'payment_id: string, '
+        .'attempt_id: string, '
         .'requires_action: bool, '
         .'payment_url: string|null, '
-        .'action_hint: string|null'
+        .'action_hint: string|null, '
+        .'simulated: bool, '
+        .'note: string|null'
         .'}';
 
     /**

@@ -72,11 +72,81 @@ final class InvoicePayHintTest extends TestCase
 
         $response->assertCreated();
 
-        $hint = (string) $response->json('action_hint');
+        $hint = $this->jsonString($response, 'action_hint');
 
         self::assertStringContainsString('/v1/payments/'.$paymentId.'/simulate', $hint);
         self::assertStringNotContainsString('{id}', $hint);
         self::assertStringNotContainsString($attemptId, $hint);
+    }
+
+    #[Test]
+    public function the_payment_id_is_at_the_top_level_of_the_answer(): void
+    {
+        [$token, $projectId] = $this->project(['invoices:write']);
+
+        $attemptId = '01a227f5-4201-7137-8963-e12361effea4';
+        $paymentId = '01a227f5-41e7-73f2-bce5-bdf2766e39a5';
+
+        $this->app->instance(PayInvoice::class, new class($attemptId, $paymentId, $projectId) implements PayInvoice
+        {
+            public function __construct(
+                private readonly string $attemptId,
+                private readonly string $paymentId,
+                private readonly string $projectId,
+            ) {}
+
+            public function pay(PayInvoiceCommand $command): PayInvoiceResult
+            {
+                return new PayInvoiceResult(
+                    payment: new InvoicePaymentView(
+                        id: $this->attemptId,
+                        invoiceId: $command->invoiceId,
+                        projectId: $this->projectId,
+                        paymentId: $this->paymentId,
+                        status: 'pending',
+                        amountMinor: 25_000,
+                        currency: 'XAF',
+                    ),
+                    requiresAction: true,
+                    actionHint: 'Simulez avec POST /v1/payments/{id}/simulate.',
+                    simulated: true,
+                );
+            }
+        });
+
+        $response = $this->withHeaders([
+            'Authorization' => "Bearer {$token}",
+            'Idempotency-Key' => 'top-level-1',
+        ])->postJson('/v1/invoices/01a227e5-fbcb-7386-84e4-4c201889bbef/pay', [
+            'channel' => 'orange_money',
+            'customer_phone_number' => '+237690000000',
+        ]);
+
+        $response->assertCreated();
+
+        // The payment itself, at the top level — no digging into
+        // `payment.payment_id`.
+        self::assertSame($paymentId, $response->json('payment_id'));
+        // The attempt (the line on the invoice) stays distinguishable.
+        self::assertSame($attemptId, $response->json('attempt_id'));
+        self::assertSame($paymentId, $response->json('payment.payment_id'));
+        self::assertSame($attemptId, $response->json('payment.id'));
+
+        // ADR-0066 — the caller must know it is looking at a simulation,
+        // which cannot be reconciled.
+        self::assertTrue($response->json('simulated'));
+        self::assertStringContainsString('cannot be reconciled', $this->jsonString($response, 'note'));
+    }
+
+    /**
+     * @param \Illuminate\Testing\TestResponse<\Symfony\Component\HttpFoundation\Response> $response
+     */
+    private function jsonString($response, string $key): string
+    {
+        $value = $response->json($key);
+        self::assertIsString($value);
+
+        return $value;
     }
 
     /**

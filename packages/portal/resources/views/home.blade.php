@@ -28,36 +28,44 @@
     </section>
 @endif
 
-<dl class="kpis" aria-label="Résumé">
+{{-- Le bandeau de chiffres : chaque indicateur porte SA propre liste de
+     définitions — une <dl> ne peut contenir que des <dt> et des <dd>
+     (axe-core, règle `definition-list`). --}}
+<div class="kpis" role="group" aria-label="Résumé">
     <div class="kpi {{ $home->dueByCurrency !== [] ? 'kpi--alert' : 'kpi--ok' }}">
-        <dt class="kpi__label">{{ $home->dueByCurrency !== [] ? 'À régler' : 'Solde' }}</dt>
-        @if ($home->dueByCurrency !== [])
-            @foreach ($home->dueByCurrency as $currency => $minor)
-                <dd class="kpi__value">{{ F::money($minor, $currency) }}</dd>
-            @endforeach
-            <p class="kpi__hint">@if($home->nextDueAt)Échéance le {{ F::date($home->nextDueAt) }}@else{{ count($home->openInvoices) }} {{ count($home->openInvoices) > 1 ? 'factures' : 'facture' }} en attente @endif</p>
-        @else
-            <dd class="kpi__value">À jour</dd>
-            <p class="kpi__hint">Aucune facture en attente</p>
-        @endif
+        <dl class="kpi__pair">
+            <dt class="kpi__label">{{ $home->dueByCurrency !== [] ? 'À régler' : 'Solde' }}</dt>
+            @if ($home->dueByCurrency !== [])
+                @foreach ($home->dueByCurrency as $currency => $minor)
+                    <dd class="kpi__value">{{ F::money($minor, $currency) }}</dd>
+                @endforeach
+            @else
+                <dd class="kpi__value">À jour</dd>
+            @endif
+        </dl>
+        <p class="kpi__hint">@if($home->dueByCurrency === [])Aucune facture en attente@elseif($home->nextDueAt)Échéance le {{ F::date($home->nextDueAt) }}@else{{ count($home->openInvoices) }} {{ count($home->openInvoices) > 1 ? 'factures' : 'facture' }} en attente @endif</p>
     </div>
 
     <div class="kpi">
-        <dt class="kpi__label">Prochain renouvellement</dt>
-        <dd class="kpi__value">{{ $home->nextRenewalAt ? F::date($home->nextRenewalAt) : '—' }}</dd>
+        <dl class="kpi__pair">
+            <dt class="kpi__label">Prochain renouvellement</dt>
+            <dd class="kpi__value">{{ $home->nextRenewalAt ? F::date($home->nextRenewalAt) : '—' }}</dd>
+        </dl>
         <p class="kpi__hint">@if($home->nextRenewalAt){{ F::daysUntil($home->nextRenewalAt) }}@else Aucun contrat en cours @endif</p>
     </div>
 
     <div class="kpi">
-        <dt class="kpi__label">Payé sur 12 mois</dt>
-        @forelse ($home->paidLast12Months as $currency => $minor)
-            <dd class="kpi__value">{{ F::money($minor, $currency) }}</dd>
-        @empty
-            <dd class="kpi__value">—</dd>
-        @endforelse
+        <dl class="kpi__pair">
+            <dt class="kpi__label">Payé sur 12 mois</dt>
+            @forelse ($home->paidLast12Months as $currency => $minor)
+                <dd class="kpi__value">{{ F::money($minor, $currency) }}</dd>
+            @empty
+                <dd class="kpi__value">—</dd>
+            @endforelse
+        </dl>
         <p class="kpi__hint">Total de vos règlements</p>
     </div>
-</dl>
+</div>
 
 @if ($home->dueByCurrency !== [])
     <section class="card card--flush" aria-labelledby="due-title">

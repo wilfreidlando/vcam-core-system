@@ -236,16 +236,80 @@ CSP du portail : `default-src 'none'` — une balise `<script>` injectée pour a
 refusée ; l'injection passe par `addInitScript`, qui précède le chargement de chaque page.
 
 **Verdict : SHIP WITH FIXES.** Aucun bloquant fonctionnel ; les trois écarts d'accessibilité
-(contraste, repères de page, `<dl>` mal ordonné sur l'accueil) restent à traiter — ils sont
-préexistants et indépendants du correctif d'indice.
+(contraste, repères de page, `<dl>` mal ordonné sur l'accueil) **sont corrigés depuis** —
+voir § « Les trois écarts axe-core, corrigés ». Ils étaient préexistants et indépendants du
+correctif d'indice.
 
 ### Ce qui reste à décider
 
-* Corriger les trois écarts axe-core du portail (contraste des liens secondaires, un repère
-  `<main>` sur chaque page, ordre du `<dl>` de l'accueil).
-* Exposer `payment_id` au niveau supérieur de la réponse de `POST /v1/invoices/{id}/pay` —
-  aujourd'hui il n'est lisible que dans `payment.payment_id`, ce qui est la source de la
-  confusion.
-* Rappeler dans la réponse qu'un paiement simulé **ne se réconcilie pas** (au lieu de laisser
-  le testeur chercher un statut final qui ne viendra pas).
+* ~~Corriger les trois écarts axe-core du portail~~ — **fait** (§ « Les trois écarts
+  axe-core, corrigés »).
+* ~~Exposer `payment_id` au niveau supérieur de la réponse de
+  `POST /v1/invoices/{id}/pay`~~ — **fait** (§ « Les deux identifiants, nommés »).
+* ~~Rappeler dans la réponse qu'un paiement simulé **ne se réconcilie pas**~~ — **fait**
+  (`simulated` + `note` dans la réponse, et `simulated` sur les routes de paiement).
+* Rejouer l'audit axe-core **dans le navigateur** après les correctifs (la passe statique
+  ci-dessous est verte, mais seule une passe navigateur prouve le rendu réel). Cela demande
+  l'accord explicite du commanditaire : la session de portail s'écrit dans la base partagée.
+
+## Les trois écarts axe-core, corrigés
+
+Les trois violations de l'audit du 2026-11-29 sont corrigées **à la source** — pas
+neutralisées dans le rapport d'audit.
+
+| Violation | Cause réelle | Correction |
+|---|---|---|
+| `color-contrast` | `--ink-3` (les petites capitales des libellés) était à **3.7:1** en clair et **3.9:1** en sombre — sous le seuil de 4.5:1 du WCAG 2.2 AA (1.4.3) | `--ink-3` passe à `#5f6b80` (clair) et `#8b95a8` (sombre) : les deux blocs sombres ont été changés **ensemble**, comme l'exige la feuille de style |
+| `region` | l'interrupteur du menu mobile était **hors de tout repère**, et la marque était dans un `<div>` ordinaire | l'interrupteur passe **dans la bannière** (`<header class="mobilebar">`) et le menu devient un `<aside>` (repère complémentaire) ; la feuille de style suit (`:has()` remplace le sélecteur frère) |
+| `definition-list` | la page d'accueil mettait un `<p class="kpi__hint">` **dans** la `<dl>` des indicateurs | chaque indicateur porte **sa** `<dl>` (un `<dt>`, un `<dd>`) et l'indication reste **à côté** ; la `<dl>` unique devient un groupe (`role="group"`) |
+
+### Garde-fou durable
+
+`tests/Integration/PortalAccessibilityGuardTest.php` — l'audit navigateur est **évaluation
+ponctuelle** ; ces tests en sont la forme qui survit. Ils rendent les **huit** pages du
+portail par le chemin HTTP réel (session, layout complet) et vérifient :
+
+* le contraste des encres `--ink-2` et `--ink-3` sur `--surface`, `--surface-2` et `--bg`,
+  dans les **trois** blocs de thèmes (clair, sombre automatique, sombre explicite) — la
+  luminance relative est recalculée en PHP, avec la formule du WCAG ;
+* qu'aucune page ne porte de contenu **hors repère** (approximation de la règle `region`) ;
+* que chaque `<dl>` ne contient que des `<dt>` et des `<dd>` (à travers un `<div>` éventuel) ;
+* que la bannière, le `<main>`, le `<nav>` et le `<aside>` sont là, que l'interrupteur est
+  dans la bannière et que le lien d'évitement pointe vers `#main`.
+
+## Les deux identifiants, nommés
+
+`POST /v1/invoices/{id}/pay` répond désormais, **au niveau supérieur** :
+
+```json
+{
+  "payment": { "id": "<la tentative>", "payment_id": "<le paiement>", "status": "pending", "…": "…" },
+  "payment_id": "<le paiement>",
+  "attempt_id": "<la tentative>",
+  "requires_action": true,
+  "payment_url": null,
+  "action_hint": "… POST /v1/payments/<payment_id>/simulate.",
+  "simulated": true,
+  "note": "Simulated payment: it cannot be reconciled — its final status is the one the simulation sets (…)."
+}
+```
+
+* `payment_id` — **le paiement** : c'est lui que la route
+  `POST /v1/payments/{id}/simulate` attend.
+* `attempt_id` — **la tentative** : la ligne qui porte le paiement sur la créance. Les deux
+  restent dans `payment` (`payment.id`, `payment.payment_id`) : rien n'est retiré, on **rajoute**
+  (ADR-0086 §2 — un champ de réponse peut être ajouté dans une majeure).
+* `simulated` — le fait qu'il s'agit d'une simulation (ADR-0066). Un paiement simulé n'a pas
+  de provider à interroger : la réconciliation est un **no-op** sur lui, par construction.
+  Le `note` le dit en clair, pour que le testeur n'aille pas chercher un statut final qui
+  ne viendra pas.
+
+Le même fait `simulated` est propagé partout où un paiement est montré : `PaymentView`
+(listings `GET /v1/payments`, export), la route de démarrage d'un paiement, et la route de
+simulation (`POST /v1/payments/{id}/simulate`) qui répond désormais `simulated: true` avec la
+même note.
+
+Test : `tests/Integration/InvoicePayHintTest.php` (« the payment id is at the top level of
+the answer »).
+
 

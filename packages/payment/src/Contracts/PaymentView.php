@@ -81,5 +81,18 @@ final readonly class PaymentView
          * vocabulary (`Contracts\PaymentPurpose`), never the enum.
          */
         public ?string $purpose = null,
+        /**
+         * `true` when the payment went through the built-in simulator
+         * (ADR-0066) — never through a real provider. It is a fact, not a
+         * provider code: a caller that must know whether the money is real
+         * does not need to know which provider it was routed to.
+         *
+         * It also settles a question that cost a whole debugging session:
+         * a **simulated** payment cannot be reconciled — the
+         * reconciliation asks the provider, and a simulated payment has no
+         * provider to ask (ADR-0066): its final state is the one the
+         * simulation sets.
+         */
+        public bool $simulated = false,
     ) {}
 }

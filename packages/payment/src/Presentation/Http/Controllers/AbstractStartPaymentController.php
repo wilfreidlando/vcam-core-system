@@ -89,6 +89,9 @@ abstract class AbstractStartPaymentController
             'id' => $view->id,
             'status' => $view->status,
             'is_final' => $view->isFinal,
+            // ADR-0066 — a simulated payment is never reconciled: the
+            // caller must know it is looking at a test, not at money.
+            'simulated' => $view->simulated,
             'amount' => $view->amount,
             'currency' => $view->currency,
             'channel' => $view->channel,

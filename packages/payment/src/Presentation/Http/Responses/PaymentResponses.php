@@ -15,6 +15,7 @@ final class PaymentResponses
         .'id: string, '
         .'status: string, '
         .'is_final: bool, '
+        .'simulated: bool, '
         .'amount: int, '
         .'currency: string, '
         .'channel: string, '
