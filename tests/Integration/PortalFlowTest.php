@@ -279,6 +279,42 @@ final class PortalFlowTest extends TestCase
     }
 
     #[Test]
+    public function the_hint_of_the_provider_shows_the_payment_itself_and_not_a_placeholder(): void
+    {
+        [$token, $projectId] = $this->project(['portal:write']);
+        $this->customer($projectId, 'AE0001');
+        $invoice = $this->invoice($projectId, 'AE0001', 'Abonnement');
+
+        $this->app->instance(PaymentProviderRouter::class, new class implements PaymentProviderRouter
+        {
+            public function resolveProvider(PaymentChannel $channel, string $projectId): ProviderCode
+            {
+                return ProviderCode::fromString('test-provider');
+            }
+        });
+        $this->app->instance(PayInvoice::class, new class implements PayInvoice
+        {
+            public function pay(PayInvoiceCommand $command): PayInvoiceResult
+            {
+                return new PayInvoiceResult(
+                    new InvoicePaymentView('p1', $command->invoiceId, $command->projectId, 'pay-42', 'pending', 50_000, 'XAF'),
+                    requiresAction: true,
+                    actionHint: 'Simulez le résultat avec POST /v1/payments/{id}/simulate.',
+                );
+            }
+        });
+
+        $cookie = $this->loginAs($token, 'AE0001');
+        $form = ['_csrf' => $this->csrfOf($cookie), 'channel' => 'mtn_momo', 'phone' => '+237 657 46 79 41', 'nonce' => str_repeat('ef', 16)];
+
+        $response = $this->withUnencryptedCookie('portal', $cookie)->post('/portal/invoices/'.$invoice.'/pay', $form);
+
+        $response->assertOk()
+            ->assertSee('/v1/payments/pay-42/simulate')
+            ->assertDontSee('{id}');
+    }
+
+    #[Test]
     public function a_double_click_on_pay_is_one_payment_and_a_new_form_is_a_new_one(): void
     {
         [$token, $projectId] = $this->project(['portal:write']);

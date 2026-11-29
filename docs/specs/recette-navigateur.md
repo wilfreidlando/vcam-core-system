@@ -155,18 +155,68 @@ devait deviner lequel des deux coller, et le mauvais répondait `404`. L'indice 
 maintenant l'identifiant du paiement (correction dans
 `PayInvoiceController::hintWithThePaymentId()`, test `tests/Integration/InvoicePayHintTest.php`).
 
+### 4. Le portail propose des gestes qui ne peuvent pas aboutir
+
+La passe « nouveau client » a trouvé deux **incohérences entre le portail et le Core** —
+le portail affiche un geste, le geste échoue. Les deux sont corrigées.
+
+**(a) « Recevoir la facture » sur un contrat qui a déjà sa facture.** ADR-0136 §1 : un
+contrat signé **hors du portail** (console, API publique, session serveur à serveur) porte
+sa première facture dès sa signature — ADR-0137 §2 l'émet « sans période ». Le portail, lui,
+proposait quand même « Recevoir la facture », et la phrase de la page affirmait « aucune
+facture n'a encore été émise » : **le portail mentait**, et le geste répondait
+`422` (« The contract … already has its invoice »). C'est le chemin le plus courant en
+production, puisqu'un SaaS signe ses contrats par l'API.
+
+*Correction* : le portail connaît désormais la facture de chaque contrat
+(`PortalWorkspace::invoicesBySubscription()`) ; la page montre la facture — un lien « Voir la
+facture » — au lieu du geste, et le geste lui-même est **idempotent** : demander sa facture
+quand on l'a déjà ne rend pas une page d'erreur, ça rend la facture
+(`PortalWorkspace::issueFirstInvoice()`). Test :
+`tests/Integration/PortalContractWithInvoiceTest.php`.
+
+**(b) « Payer » sur une facture qui a déjà une collecte en cours.** Le Core refuse — à
+juste titre — de lancer un second encaissement sur une facture dont l'argent peut encore
+arriver. Mais le portail renvoyait « Le paiement n'a pas pu être lancé. Réessayez ou
+contactez le support. » : le client ne pouvait **rien** faire, et la page ne lui montrait pas
+qu'il avait un paiement à confirmer sur son téléphone.
+
+*Correction* : la page de facture distingue la collecte en cours (« Un paiement est déjà en
+cours sur cette facture. Confirmez-le sur votre téléphone… ») et le formulaire de paiement
+disparaît tant qu'elle dure ; le geste répond une phrase qui dit quoi faire
+(`PortalWorkspace::pay()`).
+
+**(c) L'indice du prestataire affichait `{id}` au client.** Le même défaut que la route
+`POST /v1/invoices/{id}/pay` (§ 3) existait **aussi** dans le portail : la page
+« confirmez sur votre téléphone » affichait l'indice du provider avec son `{id}` — au
+client, qui n'a aucun moyen de savoir quel identifiant remplacer. *Correction* :
+`PortalWorkspace::pay()` résout le `{id}` avec l'identifiant **du paiement** avant
+l'affichage (`PortalWorkspace::hintWithThePaymentId()`), comme le fait le contrôleur de
+l'API. Test : `tests/Integration/PortalFlowTest.php`
+(« the hint of the provider shows the payment itself and not a placeholder »).
+
 ### Parcours prouvé
+
+Scénario « nouveau client » complet, sur le client de recette `REC-180153`, en
+alternant **API** et **navigateur** (Chrome, écran du poste).
 
 | Étape | Moyen | Résultat |
 |---|---|---|
 | Client + commande | API | contrat `incomplete`, aucune période |
-| « Recevoir la facture » | **navigateur** (Chrome, écran du poste) | facture émise |
+| Première facture | API (contrat signé hors portail) | `FACT-2026-000012` émise **sans période** |
+| Page abonnement | **navigateur** | « Voir la facture » (et non « Recevoir la facture ») |
 | « Payer » (canal + numéro) | **navigateur** | tentative créée, page « confirmez sur votre téléphone » |
 | Simulation | API `POST /v1/payments/{payment_id}/simulate` | paiement `succeeded` |
 | Relais de l'outbox | worker/ordonnanceur (redémarrés) | période 1 `paid`/`current`, contrat `active` |
-| Renouvellement | `ends_at` décalé dans le passé + `billing:advance-subscriptions` | « 1 renouvellement(s) préparé(s) », facture `FACT-2026-000010` émise |
-| Paiement du renouvellement | API | période 2 `paid` |
-| Bascule | `starts_at`/`ends_at` décalés + ordonnanceur | « 1 renouvelé(s) », période 1 `closed`, période 2 `current`, contrat toujours `active` |
+| Renouvellement | `ends_at` décalé dans le passé + `billing:advance-subscriptions` | « 1 renouvellement(s) préparé(s) », facture `FACT-2026-000013` émise (période 24/11 → 24/12) |
+| Paiement du renouvellement | **navigateur** | tentative créée (« Confirmez sur votre téléphone ») |
+| Simulation du renouvellement | API `POST /v1/payments/{payment_id}/simulate` | paiement `succeeded` |
+| Relais | relais de l'outbox | période 2 `paid_at` = 2026-11-29 17:53:37, contrat `active`, **les deux factures `paid`** |
+
+Les sept pages du portail ont ensuite été relues sur ce contrat actif (abonnement, offres,
+factures, factures détail, paiements, utilisation, profil) : **0 erreur console, 0 réponse
+≥ 400**, aucun débordement horizontal, montants et usage cohérents avec le Core (25 000
+XAF/mois, « Jusqu'à 100 students » = usage « Students 0 / 100 »).
 
 ### QA navigateur (skill ECC `browser-qa`) — 2026-11-29
 

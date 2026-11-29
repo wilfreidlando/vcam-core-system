@@ -19,6 +19,7 @@ use Core\Billing\Contracts\GetInvoice;
 use Core\Billing\Contracts\GetInvoiceCommand;
 use Core\Billing\Contracts\GetSubscription;
 use Core\Billing\Contracts\GetSubscriptionCommand;
+use Core\Billing\Contracts\InvoicePaymentView;
 use Core\Billing\Contracts\InvoiceView;
 use Core\Billing\Contracts\IssueSubscriptionInvoice;
 use Core\Billing\Contracts\IssueSubscriptionInvoiceCommand;
@@ -347,6 +348,11 @@ final readonly class PortalWorkspace
      * first invoice — a trial needs none, and a contract that already has
      * a period has been billed.
      *
+     * ADR-0137 §2 — a contract signed **outside** the portal (console,
+     * public API, server-to-server session) comes with its first invoice
+     * already issued. Asking again is not an error then: the customer
+     * lands on the bill he already has, instead of an error page.
+     *
      * @return string the id of the invoice, so that the portal sends the
      *                customer to the document he has just asked for
      */
@@ -362,6 +368,12 @@ final readonly class PortalWorkspace
 
         if ($subscription->status !== 'incomplete' || $subscription->currentPeriodId !== null) {
             throw PortalActionRefused::because('Cet abonnement n\'attend pas de facture.');
+        }
+
+        $existing = $this->invoiceOfTheContract($who, $subscription->id);
+
+        if ($existing !== null) {
+            return $existing->id;
         }
 
         try {
@@ -517,12 +529,39 @@ final readonly class PortalWorkspace
      */
     public function invoices(PortalPrincipal $who): array
     {
-        $page = $this->invoices->list(new ListInvoicesCommand($who->projectId, $who->customerRef, null, null, 100), $this->scope($who));
-
         return array_values(array_filter(
-            $page->items,
-            static fn (InvoiceView $i): bool => $i->status !== 'draft' && $i->customerId === $who->customerId,
+            $this->customerInvoices($who),
+            static fn (InvoiceView $i): bool => $i->status !== 'draft',
         ));
+    }
+
+    /**
+     * The invoice of each contract of the customer, by contract id.
+     *
+     * ADR-0137 §2 — a contract signed **outside** the portal (console,
+     * public API, server-to-server session) comes with its first invoice
+     * already issued. The portal must show that bill to the customer — and
+     * must not offer him a gesture (ask for the bill again) that can only
+     * be refused.
+     *
+     * A void invoice is not a bill: the customer abandoned it, and the
+     * contract waits for a new one.
+     *
+     * @return array<string, InvoiceView>
+     */
+    public function invoicesBySubscription(PortalPrincipal $who): array
+    {
+        $byContract = [];
+
+        foreach ($this->customerInvoices($who) as $invoice) {
+            if ($invoice->subscriptionId === null || $invoice->status === 'draft' || $invoice->status === 'void') {
+                continue;
+            }
+
+            $byContract[$invoice->subscriptionId] = $invoice;
+        }
+
+        return $byContract;
     }
 
     public function invoice(PortalPrincipal $who, string $invoiceId): ?PortalInvoiceDetail
@@ -538,10 +577,14 @@ final readonly class PortalWorkspace
         // start is refused by `pay()`.
         $channels = ($invoice->status === 'open' && ! $who->readOnly) ? $this->channels($who) : [];
 
+        // A collection already in progress: the customer is asked to
+        // confirm **that** one, not to launch another.
+        $inProgress = $this->hasPaymentInProgress($payments);
+
         return new PortalInvoiceDetail(
             $invoice,
             $payments,
-            $channels !== [],
+            $channels !== [] && ! $inProgress,
             bin2hex(random_bytes(16)),
             $channels,
         );
@@ -858,6 +901,15 @@ final readonly class PortalWorkspace
             throw PortalActionRefused::because('Le formulaire a expiré, rechargez la page.');
         }
 
+        // A collection that has not settled yet: the money may still
+        // arrive. The customer is told to confirm that one, not to launch
+        // a second.
+        $attempts = $this->invoicePayments->list(new ListInvoicePaymentsCommand($who->projectId, $invoice->id, null, 50), $this->scope($who))->items;
+
+        if ($this->hasPaymentInProgress($attempts)) {
+            throw PortalActionRefused::because('Un paiement est déjà en cours sur cette facture : confirmez-le sur votre téléphone avant d\'en lancer un autre.');
+        }
+
         $customer = $this->customers->get(new GetCustomerCommand($who->projectId, $who->customerRef), $this->scope($who));
 
         try {
@@ -884,7 +936,7 @@ final readonly class PortalWorkspace
         // The provider's address is shown as a link: only a secure one is.
         $paymentUrl = $result->paymentUrl !== null && str_starts_with($result->paymentUrl, 'https://') ? $result->paymentUrl : null;
 
-        return new PortalPaymentOutcome($invoice->id, $result->payment->status, $result->requiresAction, $paymentUrl, $result->actionHint);
+        return new PortalPaymentOutcome($invoice->id, $result->payment->status, $result->requiresAction, $paymentUrl, $this->hintWithThePaymentId($result->actionHint, $result->payment->paymentId));
     }
 
     /**
@@ -918,6 +970,71 @@ final readonly class PortalWorkspace
 
             throw PortalActionRefused::because('Cet abonnement ne peut plus être résilié.');
         }
+    }
+
+    /**
+     * A collection that has not settled yet: the money may still arrive.
+     *
+     * @param list<InvoicePaymentView> $payments
+     */
+    private function hasPaymentInProgress(array $payments): bool
+    {
+        foreach ($payments as $payment) {
+            if ($payment->status === 'pending') {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * The provider's hint may carry a placeholder for the payment it
+     * concerns. The customer must never be left with a `{id}` to guess
+     * which identifier to use: the payment's own id is resolved here.
+     */
+    private function hintWithThePaymentId(?string $hint, string $paymentId): ?string
+    {
+        if ($hint === null) {
+            return null;
+        }
+
+        return str_replace('{id}', $paymentId, $hint);
+    }
+
+    /**
+     * The bill of a contract, when it has one.
+     */
+    private function invoiceOfTheContract(PortalPrincipal $who, string $subscriptionId): ?InvoiceView
+    {
+        foreach ($this->customerInvoices($who) as $invoice) {
+            if ($invoice->subscriptionId !== $subscriptionId) {
+                continue;
+            }
+
+            if ($invoice->status === 'draft' || $invoice->status === 'void') {
+                continue;
+            }
+
+            return $invoice;
+        }
+
+        return null;
+    }
+
+    /**
+     * Every invoice of the customer, in his own project.
+     *
+     * @return list<InvoiceView>
+     */
+    private function customerInvoices(PortalPrincipal $who): array
+    {
+        $page = $this->invoices->list(new ListInvoicesCommand($who->projectId, $who->customerRef, null, null, 100), $this->scope($who));
+
+        return array_values(array_filter(
+            $page->items,
+            static fn (InvoiceView $i): bool => $i->customerId === $who->customerId,
+        ));
     }
 
     /**

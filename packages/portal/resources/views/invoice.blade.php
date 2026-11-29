@@ -5,6 +5,12 @@
     use Core\Portal\Application\Support\PortalFormat as F;
     $invoice = $detail->invoice;
     [$label, $tone] = F::invoiceStatus($invoice->status);
+    // Une collecte est déjà lancée : le client doit confirmer celle-là,
+    // pas en lancer une autre.
+    $enCours = false;
+    foreach ($detail->payments as $paiement) {
+        if ($paiement->status === 'pending') { $enCours = true; break; }
+    }
 @endphp
 <p class="crumb"><a href="/portal/invoices">← Factures</a></p>
 <h1>{{ $invoice->number ?? 'Facture' }} <span class="badge badge--{{ $tone }}">{{ $label }}</span></h1>
@@ -53,7 +59,9 @@
     </div>
 </section>
 
-@if ($detail->payable)
+@if ($enCours)
+    <p class="note" id="pay-pending">Un paiement est déjà en cours sur cette facture. Confirmez-le sur votre téléphone ; s'il n'aboutit pas, revenez ici pour en lancer un autre.</p>
+@elseif ($detail->payable)
     <section class="card card--alert" aria-labelledby="pay-title">
         <h2 id="pay-title" class="card__title">Payer cette facture</h2>
         <form method="post" action="/portal/invoices/{{ $invoice->id }}/pay" class="form">
