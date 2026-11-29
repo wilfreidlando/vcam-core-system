@@ -48,6 +48,27 @@ final class EloquentInvoiceRepository implements InvoiceRepository
     }
 
     /**
+     * ADR-0137 §3 — the open invoice of a contract: the oldest one, the
+     * bill the order waits for.
+     */
+    public function findOpenBySubscriptionId(string $subscriptionId): ?Invoice
+    {
+        // Built on `toBase()` and re-hydrated, like the listings of the
+        // other repositories (Larastan false positive on the calls
+        // Eloquent's builder forwards).
+        $rows = InvoiceRecord::query()->toBase()
+            ->where('subscription_id', $subscriptionId)
+            ->where('status', InvoiceStatus::Open->value)
+            ->orderBy('issued_at')
+            ->limit(1)
+            ->get();
+
+        $record = InvoiceRecord::hydrate($rows->all())->first();
+
+        return $record === null ? null : $this->toDomain($record);
+    }
+
+    /**
      * ADR-0088 §2 — the invoices of a project, page after page.
      *
      * The cursor is the `(created_at, id)` pair of the last row of the

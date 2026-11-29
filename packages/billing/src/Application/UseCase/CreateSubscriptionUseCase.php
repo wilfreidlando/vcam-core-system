@@ -32,6 +32,7 @@ use Core\Events\Contracts\EventOutbox;
 use Core\Support\Clock;
 use Core\Support\Identifier;
 use Core\Support\UnitOfWork;
+use DateInterval;
 use DateTimeImmutable;
 use Exception;
 
@@ -40,9 +41,16 @@ use Exception;
  * with a plan.
  *
  * The contract is born **trialing** when a trial is granted, **incomplete**
- * otherwise: in Lot 10 a paying contract waits for its invoice, and the
- * invoice belongs to Lot 11 (ADR-0092 §1). The first period is therefore
- * created without one — `invoice_id` stays null.
+ * otherwise: a paying contract waits for its invoice (ADR-0072 §2).
+ *
+ * **Whether the invoice goes out with the contract** depends on who
+ * signed it (ADR-0136 §1). The console, the public API and the opening of
+ * a server-to-server session are deliberate acts: the invoice is issued in
+ * the same transaction, and the first period carries it. The portal signs
+ * a contract for a customer who has only **clicked**: the contract is then
+ * born `incomplete` with **no period, no invoice, no number and no
+ * receivable** — the invoice waits for the customer's own request
+ * (`IssueSubscriptionInvoice`, ADR-0136 §2).
  *
  * The dates are computed in the **timezone of the project** and stored in
  * UTC (ADR-0071 §4); the arithmetic itself belongs to `BillingInterval`,
@@ -127,22 +135,33 @@ final readonly class CreateSubscriptionUseCase implements CreateSubscription
                 $endsAt = $version->interval->endOf($anchor, $zone);
             }
 
-            $period = new SubscriptionPeriod(
-                id: $this->identifier->generate(),
-                subscriptionId: $subscriptionId,
-                projectId: $command->projectId,
-                seq: 1,
-                kind: $kind,
-                startsAt: $anchor,
-                endsAt: $endsAt,
-                state: PeriodState::Current,
-                // ADR-0073 §1 — a **billed** period carries its invoice;
-                // a trial is free and carries none (ADR-0072 §1).
-                invoiceId: null,
-                reason: null,
-                paidAt: null,
-                createdAt: $now,
-            );
+            // ADR-0136 §1 — a trial is free: it has its period from the
+            // start.
+            //
+            // ADR-0137 §1 — a **paying** contract has no period at all,
+            // whoever signs it: the window it buys opens the day the
+            // money arrives. The period is created at the settlement,
+            // and no receivable exists before the invoice is issued.
+            $period = null;
+
+            if ($trialDays > 0) {
+                $period = new SubscriptionPeriod(
+                    id: $this->identifier->generate(),
+                    subscriptionId: $subscriptionId,
+                    projectId: $command->projectId,
+                    seq: 1,
+                    kind: $kind,
+                    startsAt: $anchor,
+                    endsAt: $endsAt,
+                    state: PeriodState::Current,
+                    // ADR-0073 §1 — a **billed** period carries its invoice;
+                    // a trial is free and carries none (ADR-0072 §1).
+                    invoiceId: null,
+                    reason: null,
+                    paidAt: null,
+                    createdAt: $now,
+                );
+            }
 
             $subscription = new Subscription(
                 id: $subscriptionId,
@@ -158,7 +177,7 @@ final readonly class CreateSubscriptionUseCase implements CreateSubscription
                 currency: $version->currency,
                 interval: $version->interval,
                 anchorAt: $anchor,
-                currentPeriodId: $period->id,
+                currentPeriodId: $period?->id,
                 trialEndsAt: null,
                 cancelAtPeriodEnd: false,
                 pendingPlanVersionId: null,
@@ -176,17 +195,22 @@ final readonly class CreateSubscriptionUseCase implements CreateSubscription
                 $subscription->beginTrial($endsAt, $now);
             }
 
-            $this->periods->save($period);
+            if ($period !== null) {
+                $this->periods->save($period);
+            }
+
             $this->subscriptions->save($subscription);
 
-            // ADR-0073 §1, ADR-0094 §6 — the invoice of the first
-            // period is created **and issued** in this very
+            // ADR-0073 §1, ADR-0094 §6, ADR-0137 §2 — the first
+            // invoice is created **and issued** in this very
             // transaction: the contract is born waiting for a payment it
-            // can actually receive.
-            if ($period->kind === PeriodKind::Paid) {
-                $period->invoiceId = $this->invoices->issue($subscription, $period);
+            // can actually receive. It is issued **alone**: the period
+            // it buys opens the day the money arrives, and the invoice
+            // falls due when the order does.
+            if ($period === null && $command->issueFirstInvoice) {
+                $dueAt = $now->add(new DateInterval('PT'.$settings->incompleteExpiryHours.'H'));
 
-                $this->periods->save($period);
+                $this->invoices->issueFirst($subscription, $dueAt);
             }
 
             $this->outbox->append(new DomainEvent(

@@ -47,9 +47,26 @@ final readonly class PortalSettings
         return $this->directLoginEnabled && $this->directLoginSession !== null && $this->directLoginSession !== '';
     }
 
+    /**
+     * ADR-0134 §2 — a project that has never opened its portal settings
+     * may subscribe, change its plan and renew **by itself**. The switch
+     * is a decision the operator can take back in the console; closed by
+     * default, it left the customer with no way forward.
+     */
     public static function defaultsFor(string $projectId): self
     {
-        return new self($projectId, 'Espace client', null, self::DEFAULT_COLOR, null, 'fr', [], false, false, []);
+        return new self(
+            projectId: $projectId,
+            displayName: 'Espace client',
+            logoUrl: null,
+            primaryColor: self::DEFAULT_COLOR,
+            supportUrl: null,
+            locale: 'fr',
+            allowedReturnUrls: [],
+            allowSelfCancel: false,
+            allowPlanChange: true,
+            paymentChannels: [],
+        );
     }
 
     /**

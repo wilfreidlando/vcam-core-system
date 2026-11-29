@@ -349,29 +349,25 @@ final class BillingFlowTest extends TestCase
 
         self::assertSame('incomplete', $subscription->status);
 
-        // ADR-0073 §1 — the first **billed** period carries its invoice.
-        $period = DB::table('subscription_periods')->where('subscription_id', $subscription->id)->first();
-
-        self::assertNotNull($period);
-        self::assertIsInt($period->seq);
-        self::assertSame('paid', $period->kind);
-        self::assertNotNull($period->invoice_id);
-
-        // The invoice is open: the contract waits for the money.
-        $invoice = DB::table('invoices')->where('id', $period->invoice_id)->first();
+        // ADR-0137 §2 — the first invoice is issued **without a period**:
+        // the window it buys opens the day the money arrives.
+        $invoice = DB::table('invoices')->where('subscription_id', $subscription->id)->first();
 
         self::assertNotNull($invoice);
         self::assertSame('open', $invoice->status);
+        self::assertNull($invoice->period_id);
+        self::assertSame(0, DB::table('subscription_periods')->where('subscription_id', $subscription->id)->count());
 
         // ADR-0094 §8 — the declaration refuses a period whose invoice
         // is not settled: it no longer creates the fact, it constates
-        // the one the encaissement wrote.
+        // the one the encaissement wrote. Here there is not even a
+        // period yet — the money has to arrive first.
         $this->expectException(InvalidSubscriptionTransition::class);
 
         app(ConfirmSubscriptionPeriodPayment::class)->confirm(new ConfirmSubscriptionPeriodPaymentCommand(
             projectId: self::PROJECT,
             subscriptionId: $subscription->id,
-            seq: $period->seq,
+            seq: 1,
             reference: 'virement-2026-10-27',
             actor: 'test:billing',
             correlationId: null,
@@ -379,7 +375,7 @@ final class BillingFlowTest extends TestCase
     }
 
     #[Test]
-    public function the_declaration_constates_the_money_that_arrived_and_moves_none(): void
+    public function the_receipt_constates_the_money_that_arrived_and_moves_none(): void
     {
         $this->publishPlan('pro', 5_000);
         $this->declareCustomer('acme');
@@ -395,14 +391,17 @@ final class BillingFlowTest extends TestCase
             correlationId: null,
         ));
 
-        $period = DB::table('subscription_periods')->where('subscription_id', $subscription->id)->first();
+        $invoice = DB::table('invoices')->where('subscription_id', $subscription->id)->first();
 
-        self::assertNotNull($period);
-        self::assertIsString($period->invoice_id);
-        self::assertIsInt($period->seq);
+        self::assertNotNull($invoice);
+        self::assertSame('open', $invoice->status);
 
-        $invoiceId = $period->invoice_id;
-        $seq = $period->seq;
+        // ADR-0137 §2 — the invoice carries no period: the period opens
+        // the day the money arrives.
+        self::assertNull($invoice->period_id);
+
+        $invoiceId = $invoice->id;
+        self::assertIsString($invoiceId);
 
         // The money arrives: an offline receipt settles the invoice. The
         // default threshold is zero (ADR-0094 §4), so the receipt waits
@@ -429,26 +428,52 @@ final class BillingFlowTest extends TestCase
             correlationId: null,
         ));
 
+        // ADR-0137 §1 — the money arrived: the first period opens the
+        // day it arrived, and the contract is released.
+        $period = DB::table('subscription_periods')->where('subscription_id', $subscription->id)->first();
+
+        self::assertNotNull($period);
+        self::assertIsInt($period->seq);
+        self::assertSame('paid', $period->kind);
+        self::assertSame('current', $period->state);
+        self::assertSame($invoiceId, $period->invoice_id);
+        self::assertNotNull($period->paid_at);
+
         $entriesBefore = DB::table('ledger_entries')->count();
 
-        $confirmed = app(ConfirmSubscriptionPeriodPayment::class)->confirm(new ConfirmSubscriptionPeriodPaymentCommand(
-            projectId: self::PROJECT,
-            subscriptionId: $subscription->id,
-            seq: $seq,
-            reference: 'virement-2026-10-27',
-            actor: 'test:billing',
-            correlationId: null,
-        ));
+        // ADR-0136 §4 — the validated receipt settles the period the
+        // invoice carries and releases the contract: the declaration is
+        // no longer needed, and the ledger is untouched by it (the
+        // receipt already wrote it — ADR-0092 §2).
+        $view = app(GetSubscription::class)->get(
+            new GetSubscriptionCommand(self::PROJECT, $subscription->id),
+            AccessScope::forProject(self::PROJECT),
+        );
 
-        self::assertSame('active', $confirmed->status);
+        self::assertNotNull($view);
+        self::assertSame('active', $view->status);
 
         $settled = DB::table('subscription_periods')->where('id', $period->id)->first();
 
         self::assertNotNull($settled);
         self::assertNotNull($settled->paid_at);
 
-        // ADR-0092 §2 — the declaration moves no money: the ledger is
-        // untouched (the receipt already wrote it).
+        // A second declaration is refused — and moves no money.
+        try {
+            app(ConfirmSubscriptionPeriodPayment::class)->confirm(new ConfirmSubscriptionPeriodPaymentCommand(
+                projectId: self::PROJECT,
+                subscriptionId: $subscription->id,
+                seq: $period->seq,
+                reference: 'virement-2026-10-27',
+                actor: 'test:billing',
+                correlationId: null,
+            ));
+
+            self::fail('A settled period cannot be declared settled twice.');
+        } catch (InvalidSubscriptionTransition) {
+            // Expected — and nothing was written.
+        }
+
         self::assertSame($entriesBefore, DB::table('ledger_entries')->count());
     }
 

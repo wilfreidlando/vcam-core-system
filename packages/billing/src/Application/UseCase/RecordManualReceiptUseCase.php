@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Core\Billing\Application\UseCase;
 
 use Core\Billing\Application\Port\InvoiceLedger;
+use Core\Billing\Application\Service\SubscriptionPeriodSettler;
 use Core\Billing\Application\Service\SubscriptionSupplementActivator;
 use Core\Billing\Application\Support\InvoiceEvents;
 use Core\Billing\Application\Support\ManualReceiptViews;
@@ -56,6 +57,7 @@ final readonly class RecordManualReceiptUseCase implements RecordManualReceipt
         private Identifier $identifier,
         private Clock $clock,
         private SubscriptionSupplementActivator $activator,
+        private SubscriptionPeriodSettler $periodSettler,
     ) {}
 
     public function record(RecordManualReceiptCommand $command): ManualReceiptView
@@ -147,6 +149,17 @@ final readonly class RecordManualReceiptUseCase implements RecordManualReceipt
             // invoice carries grant their allowance from this instant, in
             // this very transaction.
             $this->activator->settle($invoice);
+
+            // ADR-0136 §4 — the money arrived: the period the invoice
+            // carries is settled and the contract is released, exactly as
+            // the payment online does it. A customer who paid in cash at
+            // the agency has the same rights as one who paid on the
+            // portal.
+            //
+            // ADR-0137 §1 — the day the customer handed the money over
+            // is the day his service begins: the receipt knows it, the
+            // validation does not.
+            $this->periodSettler->settleThePeriodOf($invoice, $receipt->receivedAt);
 
             return ManualReceiptViews::from($receipt);
         });

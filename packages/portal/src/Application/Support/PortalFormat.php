@@ -90,6 +90,22 @@ final class PortalFormat
     }
 
     /**
+     * ADR-0136 §1 — a contract that waits for its **first invoice** says
+     * so: it is an order the customer has not asked to be billed for yet,
+     * not a bill waiting to be paid.
+     *
+     * @return array{0: string, 1: string} label, tone
+     */
+    public static function subscriptionState(string $status, ?string $currentPeriodId): array
+    {
+        if ($status === 'incomplete' && $currentPeriodId === null) {
+            return ['Commande en attente', 'warn'];
+        }
+
+        return self::subscriptionStatus($status);
+    }
+
+    /**
      * @return array{0: string, 1: string} label, tone
      */
     public static function invoiceStatus(string $status): array

@@ -107,6 +107,13 @@ final readonly class PurchaseSubscriptionSupplementUseCase implements PurchaseSu
                 throw InvalidSubscriptionSupplement::becausePackIsFree($command->meter);
             }
 
+            // ADR-0135 §3 — un achat à prix fixe porte le même prix sur
+            // la facture et sur le supplément ; un prix fixe nul ou négatif
+            // est refusé comme un prix unitaire nul.
+            if ($command->fixedPriceMinor !== null && $command->fixedPriceMinor <= 0) {
+                throw InvalidSubscriptionSupplement::becausePackIsFree($command->meter);
+            }
+
             $supplement = SubscriptionSupplement::purchase(
                 id: $this->identifier->generate(),
                 projectId: $command->projectId,
@@ -137,8 +144,14 @@ final readonly class PurchaseSubscriptionSupplementUseCase implements PurchaseSu
                 lines: [
                     new InvoiceLineInput(
                         description: $command->description ?? $this->descriptionOf($command),
-                        quantity: $supplement->quantity,
-                        unitAmountMinor: $supplement->unitPriceMinor,
+                        // ADR-0135 §3 — un achat à prix fixe est facturé
+                        // comme un produit : « une quantité, au prix du
+                        // pack ». La quantité du supplément — les unités
+                        // accordées au compteur — reste dans le
+                        // supplément, où elle a sa raison d'être
+                        // (ADR-0117 §2) ; la facture, elle, se lit.
+                        quantity: $command->fixedPriceMinor === null ? $supplement->quantity : 1,
+                        unitAmountMinor: $command->fixedPriceMinor ?? $supplement->unitPriceMinor,
                         taxRateBps: null,
                         // The line is a one-off service (ADR-0073 §1): the
                         // register of the natures of a line is not opened

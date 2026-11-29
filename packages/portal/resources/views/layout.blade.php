@@ -1,9 +1,15 @@
 <!DOCTYPE html>
-<html lang="fr">
+@php
+    // ADR-0134 §3 — the theme the customer chose, read from the cookie.
+    // `auto` (no cookie) means: follow the operating system, as before.
+    $portalTheme = \Core\Portal\Presentation\Http\PortalTheme::current(request());
+    $portalColorScheme = $portalTheme === 'dark' ? 'dark' : ($portalTheme === 'light' ? 'light' : 'light dark');
+@endphp
+<html lang="fr" data-theme="{{ $portalTheme ?? 'auto' }}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="color-scheme" content="light dark">
+    <meta name="color-scheme" content="{{ $portalColorScheme }}">
     <meta name="robots" content="noindex, nofollow">
     <title>@yield('title', 'Espace client')@isset($principal) · {{ $principal->branding->displayName }}@endisset</title>
     <link rel="stylesheet" href="/assets/portal/portal.css">
@@ -71,6 +77,21 @@
                     <span>Besoin d'aide ?</span>
                 </a>
             @endif
+            {{-- ADR-0134 §3 — the theme, chosen without a script: three
+                 buttons, one form, the browser follows the redirect. --}}
+            <form method="post" action="/portal/theme" class="themeswitch" aria-label="Thème de l'espace client">
+                <input type="hidden" name="_csrf" value="{{ $csrf }}">
+                <input type="hidden" name="return" value="{{ $themeReturn ?? '' }}">
+                <button type="submit" name="theme" value="light"
+                        @class(['is-on' => ($portalTheme ?? null) === 'light'])
+                        aria-pressed="{{ ($portalTheme ?? null) === 'light' ? 'true' : 'false' }}">Clair</button>
+                <button type="submit" name="theme" value="dark"
+                        @class(['is-on' => ($portalTheme ?? null) === 'dark'])
+                        aria-pressed="{{ ($portalTheme ?? null) === 'dark' ? 'true' : 'false' }}">Sombre</button>
+                <button type="submit" name="theme" value="auto"
+                        @class(['is-on' => ($portalTheme ?? null) === null])
+                        aria-pressed="{{ ($portalTheme ?? null) === null ? 'true' : 'false' }}">Auto</button>
+            </form>
             <form method="post" action="/portal/logout" class="who">
                 <span class="who__avatar" aria-hidden="true">{{ mb_strtoupper(mb_substr($principal->customerRef, 0, 1)) }}</span>
                 <span class="who__ref" title="{{ $principal->customerRef }}">{{ $principal->customerRef }}</span>
@@ -90,6 +111,24 @@
                 @endif
             @endisset
             @yield('content')
+
+            @unless (isset($principal))
+                {{-- ADR-0134 §3 — the theme is offered before the session
+                     exists too (the login page): the choice is a colour,
+                     and a visitor without a session has no token to carry. --}}
+                <form method="post" action="/portal/theme" class="themeswitch themeswitch--guest" aria-label="Thème de l'espace client">
+                    <input type="hidden" name="return" value="{{ $themeReturn ?? '' }}">
+                    <button type="submit" name="theme" value="light"
+                            @class(['is-on' => ($portalTheme ?? null) === 'light'])
+                            aria-pressed="{{ ($portalTheme ?? null) === 'light' ? 'true' : 'false' }}">Clair</button>
+                    <button type="submit" name="theme" value="dark"
+                            @class(['is-on' => ($portalTheme ?? null) === 'dark'])
+                            aria-pressed="{{ ($portalTheme ?? null) === 'dark' ? 'true' : 'false' }}">Sombre</button>
+                    <button type="submit" name="theme" value="auto"
+                            @class(['is-on' => ($portalTheme ?? null) === null])
+                            aria-pressed="{{ ($portalTheme ?? null) === null ? 'true' : 'false' }}">Auto</button>
+                </form>
+            @endunless
         </main>
     </div>
 </body>

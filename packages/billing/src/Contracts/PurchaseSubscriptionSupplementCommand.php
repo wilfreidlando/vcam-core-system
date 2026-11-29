@@ -28,6 +28,7 @@ final readonly class PurchaseSubscriptionSupplementCommand
      * @param string $meter the metered feature the supplement extends
      * @param int $quantity the units added to the limit — at least one
      * @param int $unitPriceMinor the price of one unit, in minor units
+     * @param int|null $fixedPriceMinor ADR-0135 §3 — the price of the **whole** purchase, when it is sold at a fixed price (a pack). The invoice line then reads « one, at that price » instead of « the quantity, at the unit price ». `null` for an ordinary unit-priced supplement.
      * @param string|null $description the wording of the invoice line
      * @param string $idempotencyKey the key of the gesture — a replay of the same key buys once (ADR-0119 §6)
      * @param string $actor "operator:<uuid>", "project:<uuid>" or "service:<name>" — who asked for the write
@@ -38,6 +39,7 @@ final readonly class PurchaseSubscriptionSupplementCommand
         public string $meter,
         public int $quantity,
         public int $unitPriceMinor,
+        public ?int $fixedPriceMinor = null,
         public ?string $description = null,
         public string $actor = 'project:unknown',
         public ?string $correlationId = null,

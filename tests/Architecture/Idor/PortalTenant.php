@@ -22,7 +22,27 @@ final readonly class PortalTenant
         public string $invoiceId,
         public string $subscriptionId,
         public string $planCode,
+        /** The contract that waits for its first invoice (ADR-0136 §1). */
+        public ?string $pendingSubscriptionId = null,
     ) {}
+
+    /**
+     * The same customer, with an order waiting for its first invoice
+     * (ADR-0136 §1).
+     */
+    public function withPendingOrder(string $subscriptionId): self
+    {
+        return new self(
+            $this->projectId,
+            $this->customerId,
+            $this->customerRef,
+            $this->secret,
+            $this->invoiceId,
+            $this->subscriptionId,
+            $this->planCode,
+            $subscriptionId,
+        );
+    }
 
     /**
      * The values of this customer that must never reach another customer.
@@ -31,13 +51,14 @@ final readonly class PortalTenant
      */
     public function markers(): array
     {
-        return [
+        return array_filter([
             $this->secret,
             $this->customerId,
             $this->customerRef,
             $this->invoiceId,
             $this->subscriptionId,
             $this->planCode,
-        ];
+            $this->pendingSubscriptionId,
+        ], is_string(...));
     }
 }

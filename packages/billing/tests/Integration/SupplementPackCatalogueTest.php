@@ -59,7 +59,7 @@ final class SupplementPackCatalogueTest extends TestCase
             'code' => 'pack-50',
             'meter' => self::METER,
             'quantity' => 0,
-            'unit_price_minor' => 5_000,
+            'price_minor' => 0,
             'label' => 'Pack de 50 messages',
         ]]);
     }
@@ -75,7 +75,7 @@ final class SupplementPackCatalogueTest extends TestCase
             'code' => 'pack-50',
             'meter' => self::METER,
             'quantity' => 50,
-            'unit_price_minor' => -1,
+            'price_minor' => -1,
             'label' => 'Pack de 50 messages',
         ]]);
     }
@@ -97,7 +97,7 @@ final class SupplementPackCatalogueTest extends TestCase
             'code' => 'pack-50',
             'meter' => self::METER,
             'quantity' => 50,
-            'unit_price_minor' => 0,
+            'price_minor' => 0,
             'label' => 'Pack de 50 messages',
         ]]);
     }
@@ -113,7 +113,7 @@ final class SupplementPackCatalogueTest extends TestCase
             'code' => 'pack-50',
             'meter' => self::METER,
             'quantity' => 50,
-            'unit_price_minor' => 5_000,
+            'price_minor' => 250000,
             'label' => '   ',
         ]]);
     }
@@ -129,7 +129,7 @@ final class SupplementPackCatalogueTest extends TestCase
             'code' => 'pack-stock',
             'meter' => 'storage_mb',
             'quantity' => 50,
-            'unit_price_minor' => 5_000,
+            'price_minor' => 250000,
             'label' => 'Pack de stockage',
         ]]);
     }
@@ -146,14 +146,14 @@ final class SupplementPackCatalogueTest extends TestCase
                 'code' => 'pack-50',
                 'meter' => self::METER,
                 'quantity' => 50,
-                'unit_price_minor' => 5_000,
+                'price_minor' => 250000,
                 'label' => 'Pack de 50 messages',
             ],
             [
                 'code' => 'pack-50',
                 'meter' => self::METER,
                 'quantity' => 100,
-                'unit_price_minor' => 5_000,
+                'price_minor' => 500000,
                 'label' => 'Pack de 100 messages',
             ],
         ]);
@@ -172,7 +172,7 @@ final class SupplementPackCatalogueTest extends TestCase
             'code' => 'pack-50',
             'meter' => self::METER,
             'quantity' => 50,
-            'unit_price_minor' => 5_000,
+            'price_minor' => 250000,
             'label' => 'Pack de 50 messages',
         ]]);
 
@@ -193,7 +193,7 @@ final class SupplementPackCatalogueTest extends TestCase
             'code' => 'pack-50',
             'meter' => self::METER,
             'quantity' => 50,
-            'unit_price_minor' => 5_000,
+            'price_minor' => 250000,
             'label' => 'Pack de 50 messages',
         ]]);
 
@@ -229,7 +229,7 @@ final class SupplementPackCatalogueTest extends TestCase
             'code' => 'pack-50',
             'meter' => self::METER,
             'quantity' => 50,
-            'unit_price_minor' => 5_000,
+            'price_minor' => 250000,
             'label' => 'Pack de 50 messages',
         ]]);
 
@@ -269,14 +269,14 @@ final class SupplementPackCatalogueTest extends TestCase
                 'code' => 'pack-50',
                 'meter' => self::METER,
                 'quantity' => 50,
-                'unit_price_minor' => 5_000,
+                'price_minor' => 250000,
                 'label' => 'Pack de 50 messages',
             ],
             [
                 'code' => 'pack-100',
                 'meter' => self::METER,
                 'quantity' => 100,
-                'unit_price_minor' => 5_000,
+                'price_minor' => 500000,
                 'label' => 'Pack de 100 messages',
             ],
         ]);
@@ -411,7 +411,7 @@ final class SupplementPackCatalogueTest extends TestCase
     }
 
     /**
-     * @param list<array{code: string, meter: string, quantity: int, unit_price_minor: int, label: string}> $packs
+     * @param list<array{code: string, meter: string, quantity: int, price_minor: int, label: string}> $packs
      */
     private function declarePacks(string $projectId, array $packs): void
     {

@@ -11,6 +11,7 @@ use Core\Portal\Application\UseCase\PortalSessionService;
 use Core\Portal\Application\UseCase\PortalWorkspace;
 use Core\Portal\Presentation\Http\Middleware\AuthenticatePortal;
 use Core\Portal\Presentation\Http\PortalCookie;
+use Core\Portal\Presentation\Http\PortalTheme;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -70,6 +71,43 @@ final class PortalPagesController
         ]);
     }
 
+    /**
+     * ADR-0134 §3 — the theme the customer chose: light, dark, or
+     * automatic (the operating system's choice).
+     *
+     * The choice travels in a cookie; the stylesheet reads it from the
+     * `data-theme` attribute of `<html>`. No script is involved.
+     */
+    public function setTheme(Request $request): RedirectResponse|Response
+    {
+        $cookie = $request->cookies->get(PortalCookie::name($request));
+        $principal = $this->sessions->authenticate(is_string($cookie) ? $cookie : null);
+
+        // The route is outside the authenticated group (the login page
+        // offers the choice too), so the anti-forgery token is checked
+        // here: a customer with a live session must carry it. A visitor
+        // without one changes a colour, and nothing else.
+        if ($principal !== null && ! $this->sessions->isValidCsrf($principal, $request->string('_csrf')->toString())) {
+            return response()->view('portal::error', [
+                'principal' => $principal,
+                'csrf' => $this->sessions->csrfToken($principal),
+                'title' => 'Formulaire expiré',
+                'message' => 'Votre formulaire n\'est plus valide. Retournez en arrière, rechargez la page et recommencez.',
+            ], 419);
+        }
+
+        $theme = $request->string('theme')->toString();
+        $response = new RedirectResponse($this->safeReturn($request));
+
+        if ($theme === PortalTheme::LIGHT || $theme === PortalTheme::DARK) {
+            $response->headers->setCookie(PortalTheme::make($request, $theme));
+        } else {
+            $response->headers->setCookie(PortalTheme::forget($request));
+        }
+
+        return $response;
+    }
+
     public function home(Request $request): View
     {
         $who = $this->who($request);
@@ -122,7 +160,11 @@ final class PortalPagesController
                 return $this->notFound($who);
             }
 
-            return response()->view('portal::invoice', $this->data($who, ['detail' => $detail, 'error' => $refused->getMessage()]), 422);
+            return response()->view('portal::invoice', $this->data($who, [
+                'detail' => $detail,
+                'error' => $refused->getMessage(),
+                'themeReturn' => request()->getRequestUri(),
+            ]), 422);
         }
 
         // Rendered, not redirected: the provider's address must not be
@@ -157,8 +199,12 @@ final class PortalPagesController
     {
         $who = $this->who($request);
 
+        // ADR-0137 §5 — the customer chooses the moment of the change:
+        // at the end of the period he paid, or now.
+        $immediate = $request->string('when')->toString() === 'immediate';
+
         try {
-            $this->workspace->changePlan($who, $subscriptionId, $request->string('plan')->toString());
+            $this->workspace->changePlan($who, $subscriptionId, $request->string('plan')->toString(), $immediate);
         } catch (PortalActionRefused $refused) {
             return response()->view('portal::error', $this->data($who, ['title' => 'Action impossible', 'message' => $refused->getMessage()]), 422);
         }
@@ -176,8 +222,45 @@ final class PortalPagesController
             return response()->view('portal::error', $this->data($who, ['title' => 'Action impossible', 'message' => $refused->getMessage()]), 422);
         }
 
-        // The first invoice is waiting: send the customer where it can be paid.
-        return new RedirectResponse('/portal/invoices');
+        // ADR-0136 §1 — the click is not a bill: the order waits on the
+        // page of the subscription, where the customer asks for his
+        // invoice or abandons the order.
+        return new RedirectResponse('/portal/subscriptions');
+    }
+
+    /**
+     * ADR-0136 §2 — the customer asks for his bill: the first invoice of
+     * the contract is issued and the period starts on that day.
+     */
+    public function issueInvoice(Request $request, string $subscriptionId): RedirectResponse|Response
+    {
+        $who = $this->who($request);
+
+        try {
+            $invoiceId = $this->workspace->issueFirstInvoice($who, $subscriptionId);
+        } catch (PortalActionRefused $refused) {
+            return response()->view('portal::error', $this->data($who, ['title' => 'Action impossible', 'message' => $refused->getMessage()]), 422);
+        }
+
+        // The document the customer just asked for.
+        return new RedirectResponse('/portal/invoices/'.$invoiceId);
+    }
+
+    /**
+     * ADR-0136 §3 — the customer abandons his order, before it has any
+     * invoice.
+     */
+    public function abandonOrder(Request $request, string $subscriptionId): RedirectResponse|Response
+    {
+        $who = $this->who($request);
+
+        try {
+            $this->workspace->abandonOrder($who, $subscriptionId);
+        } catch (PortalActionRefused $refused) {
+            return response()->view('portal::error', $this->data($who, ['title' => 'Action impossible', 'message' => $refused->getMessage()]), 422);
+        }
+
+        return new RedirectResponse('/portal/subscriptions');
     }
 
     public function keepRenewing(Request $request, string $subscriptionId): RedirectResponse|Response
@@ -203,7 +286,32 @@ final class PortalPagesController
             return response()->view('portal::error', $this->data($who, ['title' => 'Action impossible', 'message' => $refused->getMessage()]), 422);
         }
 
-        // The first invoice of the new contract is waiting.
+        // ADR-0136 §1 — a renewal is a click like any other: the new
+        // contract is an order, and the customer asks for his invoice on
+        // the page of the subscription.
+        return new RedirectResponse('/portal/subscriptions');
+    }
+
+    /**
+     * ADR-0134 §4 — the customer abandons an order: the invoice is
+     * annulled, the pack it carried grants nothing.
+     */
+    public function abandon(Request $request, string $invoiceId): RedirectResponse|Response
+    {
+        $who = $this->who($request);
+
+        // A thing that belongs to another customer is **not found**,
+        // never told apart from one that does not exist (G15).
+        if (! Str::isUuid($invoiceId) || $this->workspace->invoice($who, $invoiceId) === null) {
+            return $this->notFound($who);
+        }
+
+        try {
+            $this->workspace->abandonInvoice($who, $invoiceId);
+        } catch (PortalActionRefused $refused) {
+            return response()->view('portal::error', $this->data($who, ['title' => 'Action impossible', 'message' => $refused->getMessage()]), 422);
+        }
+
         return new RedirectResponse('/portal/invoices');
     }
 
@@ -273,12 +381,31 @@ final class PortalPagesController
     }
 
     /**
+     * Where to send the browser back: a path of **this** site, and
+     * nothing else. A foreign address would turn the theme into a
+     * redirector.
+     */
+    private function safeReturn(Request $request): string
+    {
+        $path = $request->string('return')->toString();
+
+        if (preg_match('~^/[A-Za-z0-9/_.\-?=&%#]*$~', $path) !== 1 || str_starts_with($path, '//')) {
+            return '/portal';
+        }
+
+        return $path;
+    }
+
+    /**
      * @param view-string $view
      * @param array<string, mixed> $extra
      */
     private function page(string $view, PortalPrincipal $who, array $extra): View
     {
-        return view($view, $this->data($who, $extra));
+        // ADR-0134 §3 — the theme chooser sends the customer back to the
+        // page they are on. Only a page of the session may echo the
+        // address it was asked for: it is the customer's own address.
+        return view($view, $this->data($who, $extra + ['themeReturn' => request()->getRequestUri()]));
     }
 
     private function notFound(PortalPrincipal $who): Response
@@ -298,6 +425,15 @@ final class PortalPagesController
         return $extra + [
             'principal' => $who,
             'csrf' => $this->sessions->csrfToken($who),
+            // ADR-0134 §3 — where the theme chooser sends the customer back.
+            //
+            // A page that answers "not found" — or that refuses a gesture —
+            // must **not** echo the identifier it was asked about: the
+            // answer given for a resource of another customer and the one
+            // given for a resource that never existed have to be the same,
+            // byte for byte (G-15). Those pages send the customer back to
+            // the dashboard, which says nothing about anything.
+            'themeReturn' => '/portal',
         ];
     }
 }

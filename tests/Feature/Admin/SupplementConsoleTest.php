@@ -55,7 +55,7 @@ final class SupplementConsoleTest extends TestCase
                 ['capability' => 'notification.whatsapp', 'meter' => 'whatsapp_messages'],
             ],
             'supplement_packs' => [
-                ['code' => 'pack50', 'meter' => 'whatsapp_messages', 'quantity' => '50', 'unit_price_minor' => '5000', 'label' => 'Pack de 50 messages WhatsApp'],
+                ['code' => 'pack50', 'meter' => 'whatsapp_messages', 'quantity' => '50', 'pack_price_minor' => '5000', 'label' => 'Pack de 50 messages WhatsApp'],
             ],
         ]))->assertRedirect("/admin/projects/{$projectId}/commerce-settings");
 
@@ -83,14 +83,14 @@ final class SupplementConsoleTest extends TestCase
         // Every field of a pack is needed.
         $this->post("/admin/projects/{$projectId}/commerce-settings", $this->settings([
             'supplement_packs' => [
-                ['code' => 'pack50', 'meter' => 'whatsapp_messages', 'quantity' => '50', 'unit_price_minor' => '5000', 'label' => ''],
+                ['code' => 'pack50', 'meter' => 'whatsapp_messages', 'quantity' => '50', 'pack_price_minor' => '5000', 'label' => ''],
             ],
         ]))->assertSessionHasErrors('resource');
 
         // The quantity is a whole number, at least one.
         $this->post("/admin/projects/{$projectId}/commerce-settings", $this->settings([
             'supplement_packs' => [
-                ['code' => 'pack50', 'meter' => 'whatsapp_messages', 'quantity' => '0', 'unit_price_minor' => '5000', 'label' => 'Pack'],
+                ['code' => 'pack50', 'meter' => 'whatsapp_messages', 'quantity' => '0', 'pack_price_minor' => '5000', 'label' => 'Pack'],
             ],
         ]))->assertSessionHasErrors('resource');
 
@@ -100,7 +100,7 @@ final class SupplementConsoleTest extends TestCase
                 ['capability' => 'notification.whatsapp', 'meter' => 'whatsapp_messages'],
             ],
             'supplement_packs' => [
-                ['code' => 'pack50', 'meter' => 'sms', 'quantity' => '50', 'unit_price_minor' => '5000', 'label' => 'Pack'],
+                ['code' => 'pack50', 'meter' => 'sms', 'quantity' => '50', 'pack_price_minor' => '5000', 'label' => 'Pack'],
             ],
         ]))->assertSessionHasErrors('resource');
 
@@ -120,7 +120,7 @@ final class SupplementConsoleTest extends TestCase
                 ['capability' => 'notification.whatsapp', 'meter' => 'whatsapp_messages'],
             ],
             'supplement_packs' => [
-                ['code' => 'pack50', 'meter' => 'whatsapp_messages', 'quantity' => '50', 'unit_price_minor' => '5000', 'label' => 'Pack de 50 messages WhatsApp'],
+                ['code' => 'pack50', 'meter' => 'whatsapp_messages', 'quantity' => '50', 'pack_price_minor' => '5000', 'label' => 'Pack de 50 messages WhatsApp'],
             ],
         ]))->assertRedirect("/admin/projects/{$projectId}/commerce-settings");
 
@@ -161,7 +161,7 @@ final class SupplementConsoleTest extends TestCase
                 ['capability' => 'notification.whatsapp', 'meter' => 'whatsapp_messages'],
             ],
             'supplement_packs' => [
-                ['code' => 'pack50', 'meter' => 'whatsapp_messages', 'quantity' => '50', 'unit_price_minor' => '5000', 'label' => 'Pack de 50 messages WhatsApp'],
+                ['code' => 'pack50', 'meter' => 'whatsapp_messages', 'quantity' => '50', 'pack_price_minor' => '5000', 'label' => 'Pack de 50 messages WhatsApp'],
             ],
         ]));
 

@@ -17,6 +17,13 @@ enum PortalResourceNature: string
     /** A subscription contract of a customer (ADR-0072). */
     case Subscription = 'subscription';
 
+    /**
+     * An order of a customer: a contract that waits for its first
+     * invoice (ADR-0136 §1) — the resource the two gestures of ADR-0136
+     * address.
+     */
+    case PendingOrder = 'pending-order';
+
     /** An offer of the catalogue of a project (ADR-0071) — a project resource, not a customer's. */
     case Plan = 'plan';
 

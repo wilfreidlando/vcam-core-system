@@ -46,7 +46,7 @@ final class Subscription
         public string $currency,
         public BillingInterval $interval,
         /** The anchor the periods are computed from (ADR-0071 §4). */
-        public readonly DateTimeImmutable $anchorAt,
+        public DateTimeImmutable $anchorAt,
         public ?string $currentPeriodId,
         public ?DateTimeImmutable $trialEndsAt,
         public bool $cancelAtPeriodEnd,
@@ -233,6 +233,30 @@ final class Subscription
     public function attachPeriod(?string $periodId, DateTimeImmutable $at): void
     {
         $this->currentPeriodId = $periodId;
+        $this->touch($at);
+    }
+
+    /**
+     * ADR-0136 §2 — the anchor moves once, at the start of the contract.
+     *
+     * The anchor is the day the periods are computed from (ADR-0071 §4).
+     * A contract signed from the portal has no period at that moment: it
+     * waits for its first invoice. The day that invoice is issued is the
+     * day the contract really starts — so that is the anchor, and the
+     * periods that follow are aligned on it.
+     *
+     * It moves **once**, and only while the contract has no period: a
+     * contract that runs is anchored for good.
+     */
+    public function anchorTo(DateTimeImmutable $at): void
+    {
+        if ($this->currentPeriodId !== null) {
+            throw new InvalidSubscriptionTransition(
+                'The anchor of a contract that already runs cannot move (ADR-0071 §4).',
+            );
+        }
+
+        $this->anchorAt = $at;
         $this->touch($at);
     }
 

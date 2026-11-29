@@ -135,7 +135,7 @@ final class ConsoleStructuredInputsTest extends TestCase
         self::assertStringContainsString('name="supplement_packs[0][code]"', $html);
         self::assertStringContainsString('name="supplement_packs[0][meter]"', $html);
         self::assertStringContainsString('name="supplement_packs[0][quantity]"', $html);
-        self::assertStringContainsString('name="supplement_packs[0][unit_price_minor]"', $html);
+        self::assertStringContainsString('name="supplement_packs[0][pack_price_minor]"', $html);
         self::assertStringContainsString('name="supplement_packs[0][label]"', $html);
         self::assertStringNotContainsString('name="supplement_packs"', $html);
 
@@ -144,14 +144,14 @@ final class ConsoleStructuredInputsTest extends TestCase
                 ['capability' => 'notification.whatsapp', 'meter' => 'whatsapp_messages'],
             ],
             'supplement_packs' => [
-                ['code' => 'pack50', 'meter' => 'whatsapp_messages', 'quantity' => '50', 'unit_price_minor' => '5000', 'label' => 'Pack de 50 messages WhatsApp'],
+                ['code' => 'pack50', 'meter' => 'whatsapp_messages', 'quantity' => '50', 'pack_price_minor' => '5000', 'label' => 'Pack de 50 messages WhatsApp'],
             ],
         ]))->assertRedirect("/admin/projects/{$projectId}/commerce-settings");
 
         // Le résultat en base est EXACTEMENT ce que donnait l'ancienne ligne.
         $stored = $this->stored('billing_settings', $projectId, 'supplement_packs');
         self::assertSame(
-            $this->canonical(json_decode('[{"code":"pack50","meter":"whatsapp_messages","quantity":50,"unit_price_minor":5000,"label":"Pack de 50 messages WhatsApp"}]', true)),
+            $this->canonical(json_decode('[{"code":"pack50","meter":"whatsapp_messages","quantity":50,"price_minor":5000,"label":"Pack de 50 messages WhatsApp"}]', true)),
             $this->canonical($stored),
         );
 
@@ -161,12 +161,12 @@ final class ConsoleStructuredInputsTest extends TestCase
                 ['capability' => 'notification.whatsapp', 'meter' => 'whatsapp_messages'],
             ],
             'supplement_packs' => [
-                ['code' => 'pack50', 'meter' => 'whatsapp_messages', 'quantity' => '50', 'unit_price_minor' => '5000', 'label' => ''],
+                ['code' => 'pack50', 'meter' => 'whatsapp_messages', 'quantity' => '50', 'pack_price_minor' => '5000', 'label' => ''],
             ],
         ]))->assertSessionHasErrors('resource');
 
         self::assertSame(
-            $this->canonical(json_decode('[{"code":"pack50","meter":"whatsapp_messages","quantity":50,"unit_price_minor":5000,"label":"Pack de 50 messages WhatsApp"}]', true)),
+            $this->canonical(json_decode('[{"code":"pack50","meter":"whatsapp_messages","quantity":50,"price_minor":5000,"label":"Pack de 50 messages WhatsApp"}]', true)),
             $this->canonical($this->stored('billing_settings', $projectId, 'supplement_packs')),
         );
     }

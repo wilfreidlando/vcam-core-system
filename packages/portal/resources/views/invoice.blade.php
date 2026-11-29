@@ -17,7 +17,7 @@
     <div class="alert" id="pay-error" role="alert" tabindex="-1">{{ $error }}</div>
 @endif
 
-<section class="card">
+<section class="card card--flush">
     <table class="lines">
         <caption class="sr-only">Détail de la facture</caption>
         <thead><tr><th scope="col">Désignation</th><th scope="col" class="num">Qté</th><th scope="col" class="num">Montant</th></tr></thead>
@@ -38,11 +38,19 @@
             <tr class="total"><th scope="row" colspan="2">Total</th><td class="num">{{ F::money($invoice->totalMinor, $invoice->currency) }}</td></tr>
         </tfoot>
     </table>
-    <dl class="facts">
-        <div><dt>Émise le</dt><dd>{{ F::date($invoice->issuedAt) }}</dd></div>
-        @if ($invoice->status === 'open' && $invoice->dueAt)<div><dt>Échéance</dt><dd>{{ F::date($invoice->dueAt) }}</dd></div>@endif
-        @if ($invoice->paidAt)<div><dt>Payée le</dt><dd>{{ F::date($invoice->paidAt) }}</dd></div>@endif
-    </dl>
+    <div class="pad">
+        <dl class="facts">
+            <div><dt>Émise le</dt><dd>{{ F::date($invoice->issuedAt) }}</dd></div>
+            @if ($invoice->status === 'open' && $invoice->dueAt)<div><dt>Échéance</dt><dd>{{ F::date($invoice->dueAt) }}</dd></div>@endif
+            @if ($invoice->paidAt)<div><dt>Payée le</dt><dd>{{ F::date($invoice->paidAt) }}</dd></div>@endif
+        </dl>
+        {{-- ADR-0137 §1 — la première facture d'un contrat : la période
+             qu'elle achète n'existe pas encore, elle s'ouvre le jour de
+             son paiement. --}}
+        @if ($invoice->subscriptionId && ! $invoice->periodId)
+            <p class="note">Votre abonnement commence le jour où cette facture est payée.</p>
+        @endif
+    </div>
 </section>
 
 @if ($detail->payable)
@@ -75,6 +83,20 @@
     <p class="note">Consultation seule : cette facture ne peut pas être payée depuis cette session.</p>
 @elseif ($invoice->status === 'open')
     <p class="note">Le paiement en ligne n'est pas disponible pour cette facture. Contactez le support pour la régler.</p>
+@endif
+
+{{-- ADR-0134 §4 — la commande abandonnée : le client annule lui-même
+     l'achat qu'il ne veut plus payer. La facture est annulée (jamais
+     supprimée), le pack n'est pas rechargé. --}}
+@if ($invoice->status === 'open' && $invoice->amountPaidMinor === 0 && ! ($principal->readOnly ?? false))
+    <section class="card" aria-labelledby="abandon-title">
+        <h2 id="abandon-title" class="card__title">Vous ne voulez plus de cette commande ?</h2>
+        <p class="note">Elle est annulée : le rechargement n'a pas lieu et la facture ne reste plus à régler.</p>
+        <form method="post" action="/portal/invoices/{{ $invoice->id }}/abandon" class="inline">
+            <input type="hidden" name="_csrf" value="{{ $csrf }}">
+            <button type="submit" class="button button--danger-ghost">Annuler cette commande</button>
+        </form>
+    </section>
 @endif
 
 @if (count($detail->payments) > 0)

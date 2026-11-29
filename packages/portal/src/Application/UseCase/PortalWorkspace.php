@@ -20,6 +20,8 @@ use Core\Billing\Contracts\GetInvoiceCommand;
 use Core\Billing\Contracts\GetSubscription;
 use Core\Billing\Contracts\GetSubscriptionCommand;
 use Core\Billing\Contracts\InvoiceView;
+use Core\Billing\Contracts\IssueSubscriptionInvoice;
+use Core\Billing\Contracts\IssueSubscriptionInvoiceCommand;
 use Core\Billing\Contracts\KeepSubscriptionRenewing;
 use Core\Billing\Contracts\KeepSubscriptionRenewingCommand;
 use Core\Billing\Contracts\ListInvoicePayments;
@@ -40,6 +42,8 @@ use Core\Billing\Contracts\PurchaseSubscriptionSupplementPack;
 use Core\Billing\Contracts\PurchaseSubscriptionSupplementPackCommand;
 use Core\Billing\Contracts\SubscriptionView;
 use Core\Billing\Contracts\SupplementPackView;
+use Core\Billing\Contracts\VoidInvoice;
+use Core\Billing\Contracts\VoidInvoiceCommand;
 use Core\Payment\Contracts\NoProviderForChannelException;
 use Core\Payment\Contracts\PaymentChannel;
 use Core\Payment\Contracts\PaymentProviderRouter;
@@ -92,12 +96,14 @@ final readonly class PortalWorkspace
         private ChangeSubscriptionPlan $changePlan,
         private ListPlans $plans,
         private CreateSubscription $createSubscription,
+        private IssueSubscriptionInvoice $issueSubscriptionInvoice,
         private KeepSubscriptionRenewing $keepRenewing,
         private PaymentProviderRouter $router,
         private GetEntitlements $entitlements,
         private ManageBillingSettings $settings,
         private ListSubscriptionSupplements $supplements,
         private PurchaseSubscriptionSupplementPack $purchasePack,
+        private VoidInvoice $voidInvoice,
         private SecretHasher $hasher,
         private PortalLinks $links,
         private LoggerInterface $logger,
@@ -174,6 +180,7 @@ final readonly class PortalWorkspace
     {
         $subscriptions = $this->subscriptions($who);
         $changeable = null;
+        $changeableNow = null;
 
         // A read-only session shows the catalogue but moves nothing: the
         // button would be a lie the workspace would refuse.
@@ -183,6 +190,13 @@ final readonly class PortalWorkspace
             foreach ($subscriptions as $subscription) {
                 if (in_array($subscription->status, ['active', 'trialing', 'past_due'], true) && ! $subscription->cancelAtPeriodEnd) {
                     $changeable = $subscription->id;
+
+                    // ADR-0137 §5 — the change **now** is offered on a
+                    // contract that runs a **billed** period: it is the
+                    // period in course that is closed at that instant.
+                    if (in_array($subscription->status, ['active', 'past_due'], true)) {
+                        $changeableNow = $subscription->id;
+                    }
 
                     break;
                 }
@@ -202,14 +216,20 @@ final readonly class PortalWorkspace
             $changeable,
             $mayAct && $who->branding->allowPlanChange && ! $hasLive,
             bin2hex(random_bytes(16)),
+            $changeableNow,
         );
     }
 
     /**
      * ADR-0075 §3 — move to another **public** plan, at the end of the
      * period already paid (no pro-rata, no surprise charge).
+     *
+     * ADR-0137 §5 — the customer may also change **now**: the running
+     * period is closed at this very instant and a new one opens with the
+     * new terms, with its own invoice. The two moments are different
+     * acts, and the customer chooses.
      */
-    public function changePlan(PortalPrincipal $who, string $subscriptionId, string $planCode): void
+    public function changePlan(PortalPrincipal $who, string $subscriptionId, string $planCode, bool $immediate = false): void
     {
         $this->assertWritable($who, 'le changement d\'offre');
 
@@ -242,7 +262,9 @@ final readonly class PortalWorkspace
                 projectId: $who->projectId,
                 subscriptionId: $subscription->id,
                 planCode: $planCode,
-                effective: 'period_end',
+                // ADR-0137 §5 — the customer chooses the moment: the end
+                // of the period he paid, or now.
+                effective: $immediate ? 'immediate' : 'period_end',
                 actor: 'portal:'.$who->customerId,
             ));
         } catch (RuntimeException $e) {
@@ -253,8 +275,14 @@ final readonly class PortalWorkspace
     }
 
     /**
-     * ADR-0075 §3 — a customer with no live contract subscribes alone to a
-     * **public** plan. The first invoice then waits in « Factures » to be paid.
+     * ADR-0075 §3, ADR-0136 §1 — a customer with no live contract subscribes
+     * alone to a **public** plan.
+     *
+     * The click is not an intention to pay: the contract is born
+     * `incomplete`, **without a period, without an invoice, without a
+     * number and without a receivable** (ADR-0136 §1). The customer asks
+     * for his bill when he wants it — « Recevoir la facture » — and the
+     * first period then starts on the day he **pays** (ADR-0137 §1).
      */
     public function subscribe(PortalPrincipal $who, string $planCode, string $nonce): void
     {
@@ -299,11 +327,94 @@ final readonly class PortalWorkspace
                 startAt: null,
                 idempotencyKey: 'portal-subscribe:'.$this->hasher->hash($who->sessionId.'|'.$planCode.'|'.$nonce, 'subscribe'),
                 actor: 'portal:'.$who->customerId,
+                // ADR-0136 §1 — the click is not a debt: the invoice waits
+                // for the customer's own request.
+                issueFirstInvoice: false,
             ));
         } catch (RuntimeException $e) {
             $this->logger->warning('portal.subscribe.refused', ['plan' => $planCode, 'reason' => $e->getMessage()]);
 
             throw PortalActionRefused::because('La souscription n\'a pas pu être enregistrée.');
+        }
+    }
+
+    /**
+     * ADR-0136 §2 — the customer asks for his bill: the first invoice of
+     * the contract is created **and issued**, and the first period starts
+     * the very day of that issuance.
+     *
+     * The gesture is refused when the contract is not waiting for its
+     * first invoice — a trial needs none, and a contract that already has
+     * a period has been billed.
+     *
+     * @return string the id of the invoice, so that the portal sends the
+     *                customer to the document he has just asked for
+     */
+    public function issueFirstInvoice(PortalPrincipal $who, string $subscriptionId): string
+    {
+        $this->assertWritable($who, 'la demande de facture');
+
+        $subscription = $this->subscription->get(new GetSubscriptionCommand($who->projectId, $subscriptionId), $this->scope($who));
+
+        if ($subscription === null || $subscription->customerId !== $who->customerId) {
+            throw PortalActionRefused::because('Cet abonnement est introuvable.');
+        }
+
+        if ($subscription->status !== 'incomplete' || $subscription->currentPeriodId !== null) {
+            throw PortalActionRefused::because('Cet abonnement n\'attend pas de facture.');
+        }
+
+        try {
+            $invoice = $this->issueSubscriptionInvoice->issue(new IssueSubscriptionInvoiceCommand(
+                projectId: $who->projectId,
+                subscriptionId: $subscription->id,
+                actor: 'portal:'.$who->customerId,
+            ));
+        } catch (RuntimeException $e) {
+            $this->logger->warning('portal.issue_invoice.refused', ['subscription_id' => $subscription->id, 'reason' => $e->getMessage()]);
+
+            throw PortalActionRefused::because('La facture n\'a pas pu être émise.');
+        }
+
+        return $invoice->id;
+    }
+
+    /**
+     * ADR-0136 §3 — the customer abandons his **order**, before it has
+     * any invoice: the contract closes and the customer is free to choose
+     * another offer.
+     *
+     * Nothing is counter-passed: there is no receivable to take back —
+     * no invoice was ever issued (ADR-0136 §1). A contract that already
+     * has its invoice is abandoned from the invoice itself
+     * (ADR-0134 §4).
+     */
+    public function abandonOrder(PortalPrincipal $who, string $subscriptionId): void
+    {
+        $this->assertWritable($who, 'l\'annulation d\'une commande');
+
+        $subscription = $this->subscription->get(new GetSubscriptionCommand($who->projectId, $subscriptionId), $this->scope($who));
+
+        if ($subscription === null || $subscription->customerId !== $who->customerId) {
+            throw PortalActionRefused::because('Cet abonnement est introuvable.');
+        }
+
+        if ($subscription->status !== 'incomplete' || $subscription->currentPeriodId !== null) {
+            throw PortalActionRefused::because('Cette commande n\'attend pas de facture.');
+        }
+
+        try {
+            $this->cancelSubscription->cancel(new CancelSubscriptionCommand(
+                projectId: $who->projectId,
+                subscriptionId: $subscription->id,
+                atPeriodEnd: false,
+                reason: 'Commande abandonnée par le client depuis le portail',
+                actor: 'portal:'.$who->customerId,
+            ));
+        } catch (RuntimeException $e) {
+            $this->logger->warning('portal.abandon_order.refused', ['subscription_id' => $subscription->id, 'reason' => $e->getMessage()]);
+
+            throw PortalActionRefused::because('Cette commande ne peut pas être annulée.');
         }
     }
 
@@ -434,6 +545,61 @@ final readonly class PortalWorkspace
             bin2hex(random_bytes(16)),
             $channels,
         );
+    }
+
+    /**
+     * ADR-0134 §4 — the customer abandons an order he does not want to
+     * pay.
+     *
+     * The invoice is **annulled**, never deleted: it keeps its number
+     * (ADR-0094 §5), the receivable leaves the ledger the way it came
+     * (ADR-0073 §3), and the pack it carried grants nothing (ADR-0117
+     * §4). The customer sees « Annulée » instead of a bill he never
+     * asked for.
+     *
+     * A settlement that already arrived makes the gesture impossible: the
+     * money would have to be given back, and that is a refund, not an
+     * annulment (ADR-0073 §3).
+     */
+    public function abandonInvoice(PortalPrincipal $who, string $invoiceId): void
+    {
+        $this->assertWritable($who, 'l\'annulation d\'une commande');
+
+        $invoice = $this->ownInvoice($who, $invoiceId);
+
+        if ($invoice === null || $invoice->status === 'draft') {
+            throw PortalActionRefused::because('Cette facture est introuvable.');
+        }
+
+        // Un règlement déjà reçu : l'annuler reviendrait à rendre l'argent,
+        // et cela est un remboursement (ADR-0073 §3). Le client est renvoyé
+        // au service client — la phrase le dit, il ne reste pas sur une
+        // page qui refuse sans rien expliquer.
+        if ($invoice->amountPaidMinor > 0) {
+            throw PortalActionRefused::because('Un règlement a déjà été reçu sur cette commande : contactez le service client.');
+        }
+
+        if ($invoice->status !== 'open') {
+            throw PortalActionRefused::because('Cette commande ne peut plus être annulée : elle est déjà réglée ou annulée.');
+        }
+
+        try {
+            $this->voidInvoice->void(new VoidInvoiceCommand(
+                projectId: $who->projectId,
+                invoiceId: $invoice->id,
+                reason: 'Commande abandonnée par le client depuis le portail',
+                actor: 'portal:'.$who->customerId,
+            ));
+        } catch (RuntimeException $e) {
+            $this->logger->warning('portal.abandon.refused', ['invoice_id' => $invoiceId, 'reason' => $e->getMessage()]);
+
+            throw PortalActionRefused::because('Cette commande ne peut pas être annulée.');
+        }
+
+        // ADR-0134 §4 — the order that carried the **first invoice** of an
+        // incomplete contract takes the contract with it: the customer is
+        // not locked out for 72 hours by an order he abandoned.
+        $this->cancelTheIncompleteContractOf($who, $invoice);
     }
 
     public function entitlements(PortalPrincipal $who): ?EntitlementsView
@@ -751,6 +917,42 @@ final readonly class PortalWorkspace
             $this->logger->warning('portal.cancel.refused', ['subscription_id' => $subscription->id, 'reason' => $e->getMessage()]);
 
             throw PortalActionRefused::because('Cet abonnement ne peut plus être résilié.');
+        }
+    }
+
+    /**
+     * The contract that was waiting for this very invoice, when it never
+     * gave any right (ADR-0072 §2 — an `incomplete` contract grants
+     * none): it goes with the order.
+     */
+    private function cancelTheIncompleteContractOf(PortalPrincipal $who, InvoiceView $invoice): void
+    {
+        if ($invoice->subscriptionId === null) {
+            return;
+        }
+
+        $subscription = $this->subscription->get(
+            new GetSubscriptionCommand($who->projectId, $invoice->subscriptionId),
+            $this->scope($who),
+        );
+
+        if ($subscription === null || $subscription->customerId !== $who->customerId || $subscription->status !== 'incomplete') {
+            return;
+        }
+
+        try {
+            $this->cancelSubscription->cancel(new CancelSubscriptionCommand(
+                projectId: $who->projectId,
+                subscriptionId: $subscription->id,
+                atPeriodEnd: false,
+                reason: 'Commande abandonnée par le client depuis le portail',
+                actor: 'portal:'.$who->customerId,
+            ));
+        } catch (RuntimeException $e) {
+            $this->logger->warning('portal.abandon.contract_not_canceled', [
+                'subscription_id' => $subscription->id,
+                'reason' => $e->getMessage(),
+            ]);
         }
     }
 

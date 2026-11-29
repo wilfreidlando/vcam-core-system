@@ -399,6 +399,7 @@ final class PortalIdorTest extends TestCase
         return match ($entry->resource) {
             PortalResourceNature::Invoice => new ResourceRequest(['invoiceId' => (string) Str::uuid()]),
             PortalResourceNature::Subscription => new ResourceRequest(['subscriptionId' => (string) Str::uuid()]),
+            PortalResourceNature::PendingOrder => new ResourceRequest(['subscriptionId' => (string) Str::uuid()]),
             PortalResourceNature::Plan => new ResourceRequest(['planCode' => 'offre-inexistante']),
             default => new ResourceRequest([]),
         };
@@ -533,6 +534,24 @@ final class PortalIdorTest extends TestCase
             case 'portal.invoice.pay':
                 self::assertCount(1, $this->payments->commands(), sprintf(
                     'Positive control: %s answered without starting the collection of the invoice.',
+                    $entry->describe(),
+                ));
+
+                break;
+
+                // ADR-0136 §2 — the invoice of the order is out.
+            case 'portal.subscriptions.invoice':
+                self::assertSame(2, DB::table('invoices')->where('customer_id', $scenario->a->customerId)->count(), sprintf(
+                    'Positive control: %s answered without issuing the invoice the customer asked for.',
+                    $entry->describe(),
+                ));
+
+                break;
+
+                // ADR-0136 §3 — the order is closed.
+            case 'portal.subscriptions.abandon':
+                self::assertSame('canceled', DB::table('subscriptions')->where('id', $scenario->a->pendingSubscriptionId)->value('status'), sprintf(
+                    'Positive control: %s answered without closing the order the customer abandoned.',
                     $entry->describe(),
                 ));
 

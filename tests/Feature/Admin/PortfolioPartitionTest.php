@@ -103,8 +103,13 @@ final class PortfolioPartitionTest extends TestCase
     {
         $a = $this->tenant('Alpha', 25_000);
 
-        // Two days of history, so the curve has a shape.
-        foreach ([['2026-10-27', 10_000], ['2026-10-28', 25_000]] as [$day, $mrr]) {
+        // Two days of history, so the curve has a shape. The days are
+        // **relative to today**: the portfolio draws the last thirty days
+        // (ADR-0080 §1) — a fixed date falls out of that window the day
+        // the calendar moves past it, and the curve disappears.
+        $today = now();
+
+        foreach ([[$today->copy()->subDays(2)->toDateString(), 10_000], [$today->copy()->subDay()->toDateString(), 25_000]] as [$day, $mrr]) {
             DB::table('billing_daily_metrics')->insert([
                 'id' => (string) Str::uuid(),
                 'project_id' => $a['projectId'],
@@ -121,7 +126,9 @@ final class PortfolioPartitionTest extends TestCase
                 'new_this_month' => 0,
                 'lost_this_month' => 0,
                 'churn_bps' => 0,
-                'computed_at' => now(),
+                // The row is **observed** on its own day, not
+                // reconstructed later (ADR-0080 §3).
+                'computed_at' => $day.' 00:00:00',
             ]);
         }
 

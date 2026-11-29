@@ -9,7 +9,11 @@ use Core\Billing\Application\Port\SubscriptionDirectory;
 use Core\Billing\Application\Port\SubscriptionNoticeLog;
 use Core\Billing\Application\Service\PeriodInvoiceIssuer;
 use Core\Billing\Application\Support\SubscriptionEvents;
+use Core\Billing\Contracts\VoidInvoice;
+use Core\Billing\Contracts\VoidInvoiceCommand;
 use Core\Billing\Domain\Model\BillingSettings;
+use Core\Billing\Domain\Model\Invoice;
+use Core\Billing\Domain\Model\InvoiceStatus;
 use Core\Billing\Domain\Model\PeriodKind;
 use Core\Billing\Domain\Model\PeriodState;
 use Core\Billing\Domain\Model\PlanVersion;
@@ -18,6 +22,7 @@ use Core\Billing\Domain\Model\SubscriptionPeriod;
 use Core\Billing\Domain\Model\SubscriptionStatus;
 use Core\Billing\Domain\Port\BillingSettingsRepository;
 use Core\Billing\Domain\Port\CustomerRepository;
+use Core\Billing\Domain\Port\InvoiceRepository;
 use Core\Billing\Domain\Port\PlanVersionRepository;
 use Core\Billing\Domain\Port\SubscriptionPeriodRepository;
 use Core\Events\Contracts\DomainEvent;
@@ -78,6 +83,8 @@ final readonly class AdvanceSubscriptionsUseCase
         private Clock $clock,
         private LoggerInterface $logger,
         private SubscriptionNoticeLog $notices,
+        private InvoiceRepository $invoiceRepository,
+        private VoidInvoice $voidInvoice,
     ) {}
 
     /**
@@ -287,7 +294,16 @@ final readonly class AdvanceSubscriptionsUseCase
         DateTimeImmutable $now,
         AdvanceSubscriptionsReport $report,
     ): void {
-        $start = $current->startsAt ?? $subscription->createdAt;
+        // ADR-0137 §3 — one clock, not two: the deadline of a command
+        // that has a bill is the deadline of that bill. A command
+        // without one (a click that stopped there) is cleaned up after
+        // the same delay, counted from the click.
+        $invoice = $this->openInvoiceOf($subscription, $current);
+
+        $start = $current->startsAt
+            ?? $invoice->issuedAt
+            ?? $subscription->createdAt;
+
         $expiry = $start->add(self::hours($settings->incompleteExpiryHours));
 
         if ($now < $expiry) {
@@ -297,8 +313,72 @@ final readonly class AdvanceSubscriptionsUseCase
         $subscription->expire($now);
         $this->subscriptions->save($subscription);
 
+        // ADR-0134 §4 — the order nobody paid for leaves no bill behind:
+        // the invoice of the period is annulled with the contract.
+        $this->voidTheUnpaidInvoiceOf($subscription, $current);
+
         $this->publish($subscription, 'subscription.expired', $current, $now);
         $report->expired++;
+    }
+
+    /**
+     * ADR-0134 §4 — the invoice of an order that was never paid is
+     * annulled when the order expires.
+     *
+     * Without this, the customer finds a bill he never paid for, still
+     * waiting, on an order that no longer exists. The invoice keeps its
+     * number (ADR-0094 §5) and the receivable leaves the ledger the way
+     * it came (ADR-0073 §3).
+     *
+     * A settlement that did arrive makes the annulment impossible: it is
+     * a refund, not a void (ADR-0073 §3). The contract expires anyway;
+     * the anomaly is logged, and the operator settles it.
+     */
+    private function voidTheUnpaidInvoiceOf(Subscription $subscription, ?SubscriptionPeriod $current): void
+    {
+        $invoice = $this->openInvoiceOf($subscription, $current);
+
+        if ($invoice === null || $invoice->status !== InvoiceStatus::Open || $invoice->amountPaidMinor > 0) {
+            return;
+        }
+
+        try {
+            $this->voidInvoice->void(new VoidInvoiceCommand(
+                projectId: $subscription->projectId,
+                invoiceId: $invoice->id,
+                reason: 'La première facture n\'a pas été réglée dans le délai imparti : la commande est abandonnée.',
+                actor: 'service:billing-scheduler',
+            ));
+        } catch (Throwable $exception) {
+            // The contract expires whatever happens to its invoice: the
+            // scheduler must not be blocked by one bill.
+            $this->logger->warning('billing.invoice.void_failed', [
+                'subscription_id' => $subscription->id,
+                'invoice_id' => $invoice->id,
+                'exception' => $exception::class,
+                'message' => $exception->getMessage(),
+            ]);
+        }
+    }
+
+    /**
+     * ADR-0137 §3 — the bill a contract waits for.
+     *
+     * The first invoice of a contract carries no period (the period
+     * opens when the money arrives): it is found by the contract it
+     * bills. A contract that already runs is billed by its period.
+     */
+    private function openInvoiceOf(Subscription $subscription, ?SubscriptionPeriod $current): ?Invoice
+    {
+        if ($current !== null) {
+            $invoice = $this->invoiceRepository->findByPeriodId($current->id);
+
+            if ($invoice !== null) {
+                return $invoice;
+            }
+        }
+
+        return $this->invoiceRepository->findOpenBySubscriptionId($subscription->id);
     }
 
     /**

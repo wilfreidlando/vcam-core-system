@@ -34,7 +34,6 @@ use Core\Billing\Contracts\UpsertCustomer;
 use Core\Billing\Contracts\UpsertCustomerCommand;
 use Core\Billing\Domain\Exception\InvalidCustomerTransition;
 use Core\Billing\Domain\Exception\InvalidSubscriptionTransition;
-use Core\Billing\Domain\Model\SubscriptionPeriod;
 use Core\Billing\Domain\Port\SubscriptionPeriodRepository;
 use Core\Support\Access\AccessScope;
 use Core\Support\Clock;
@@ -192,17 +191,21 @@ final class BillingReviewFixesTest extends TestCase
         self::assertNotNull($current);
 
         // A second period is prepared, then the operator declares the
-        // settlement of the **first** one: the contract must not wake
-        // up while its running period is unpaid.
+        // settlement of the **renewal** one: the contract must not wake
+        // up on a period that does not run yet — and whose invoice is
+        // not settled.
         $this->windTo($current->endsAt->modify('-7 days'));
         app(AdvanceSubscriptionsUseCase::class)->advance();
+
+        $upcoming = $periods->findBySeq($subscription->id, $current->seq + 1);
+        self::assertNotNull($upcoming);
 
         $this->expectException(InvalidSubscriptionTransition::class);
 
         app(ConfirmSubscriptionPeriodPayment::class)->confirm(new ConfirmSubscriptionPeriodPaymentCommand(
             projectId: self::PROJECT,
             subscriptionId: $subscription->id,
-            seq: $current->seq,
+            seq: $upcoming->seq,
             reference: 'virement-2026-11-01',
             actor: 'test:billing',
             correlationId: null,
@@ -240,6 +243,64 @@ final class BillingReviewFixesTest extends TestCase
         $running = $periods->findCurrent($subscription->id);
         self::assertNotNull($running);
         self::assertSame($current->seq + 1, $running->seq);
+
+        // ADR-0137 §5 — the new period is **billed**: it carries its own
+        // invoice, and that invoice asks the new price.
+        self::assertNotNull($running->invoiceId);
+
+        $invoice = DB::table('invoices')->where('id', $running->invoiceId)->first();
+        self::assertNotNull($invoice);
+        self::assertSame('open', $invoice->status);
+        self::assertIsNumeric($invoice->subtotal_minor);
+        self::assertSame(9000, (int) $invoice->subtotal_minor);
+
+        // The bill of the renewal that was prepared — the old price for
+        // the same period — is annulled: the customer owes nothing for
+        // a month he did not buy.
+        $prepared = DB::table('invoices')
+            ->where('subscription_id', $subscription->id)
+            ->where('id', '!=', $running->invoiceId)
+            ->where('status', 'void')
+            ->count();
+
+        self::assertSame(1, $prepared);
+    }
+
+    #[Test]
+    public function an_immediate_plan_change_is_refused_when_the_renewal_is_already_paid(): void
+    {
+        $subscription = $this->activeSubscription('acme', 'mensuel');
+        $this->catalogue('annuel', 9000);
+
+        $periods = app(SubscriptionPeriodRepository::class);
+        $current = $periods->findCurrent($subscription->id);
+        self::assertNotNull($current);
+
+        // The renewal is prepared…
+        $this->windTo($current->endsAt->modify('-7 days'));
+        app(AdvanceSubscriptionsUseCase::class)->advance();
+
+        $upcoming = $periods->findBySeq($subscription->id, $current->seq + 1);
+        self::assertNotNull($upcoming);
+        self::assertNotNull($upcoming->invoiceId);
+
+        // … and the customer pays it in advance.
+        $this->settleInvoice($upcoming->invoiceId);
+
+        $this->windTo($current->endsAt->modify('-3 days'));
+
+        // ADR-0137 §5 — the money of that period is the customer's: the
+        // change is refused rather than swallowed.
+        $this->expectException(InvalidSubscriptionTransition::class);
+
+        app(ChangeSubscriptionPlan::class)->changePlan(new ChangeSubscriptionPlanCommand(
+            projectId: self::PROJECT,
+            subscriptionId: $subscription->id,
+            planCode: 'annuel',
+            effective: 'immediate',
+            actor: 'test:billing',
+            correlationId: null,
+        ));
     }
 
     #[Test]
@@ -313,17 +374,12 @@ final class BillingReviewFixesTest extends TestCase
     }
 
     /**
-     * ADR-0094 §8 — the invoice of a period is settled by an offline
-     * receipt, the way the product does it. The declaration that
-     * follows moves no money: it only constates the fact.
+     * The money arrives: an offline receipt settles the invoice, and the
+     * receipt opens the period the invoice bought (ADR-0137 §1).
      */
-    private function settleInvoiceOf(SubscriptionPeriod $period): void
+    private function settleInvoice(string $invoiceId): void
     {
-        if ($period->invoiceId === null) {
-            return;
-        }
-
-        $invoice = DB::table('invoices')->where('id', $period->invoiceId)->first();
+        $invoice = DB::table('invoices')->where('id', $invoiceId)->first();
 
         self::assertNotNull($invoice);
 
@@ -333,12 +389,14 @@ final class BillingReviewFixesTest extends TestCase
 
         $receipt = app(RecordManualReceipt::class)->record(new RecordManualReceiptCommand(
             projectId: self::PROJECT,
-            invoiceId: $period->invoiceId,
+            invoiceId: $invoiceId,
             method: 'bank_transfer',
             reference: 'virement-test',
             amountMinor: (int) $totalMinor,
             currency: 'XAF',
-            receivedAt: '2026-10-27T08:00:00Z',
+            // ADR-0137 §1 — the day the customer handed the money over
+            // is the day his service begins.
+            receivedAt: $this->now->format('Y-m-d\TH:i:s\Z'),
             recordedBy: self::OPERATOR,
             actor: 'test:billing',
             correlationId: null,
@@ -376,24 +434,27 @@ final class BillingReviewFixesTest extends TestCase
             correlationId: null,
         ));
 
+        // ADR-0137 §1 — the contract is born **without a period**: the
+        // window it buys opens the day the money arrives.
+        $invoice = DB::table('invoices')->where('subscription_id', $subscription->id)->first();
+        self::assertNotNull($invoice);
+        self::assertNull($invoice->period_id);
+        self::assertIsString($invoice->id);
+
+        // ADR-0094 §8 — the money arrives first: the invoice is settled
+        // by an offline receipt.
+        $this->settleInvoice($invoice->id);
+
         $periods = app(SubscriptionPeriodRepository::class);
         $current = $periods->findCurrent($subscription->id);
         self::assertNotNull($current);
 
-        // ADR-0094 §8 — the money arrives first: the invoice of the
-        // period is settled by an offline receipt, and only then may
-        // the period be declared settled.
-        $this->settleInvoiceOf($current);
-
-        // The first period is declared settled: the contract runs.
-        app(ConfirmSubscriptionPeriodPayment::class)->confirm(new ConfirmSubscriptionPeriodPaymentCommand(
-            projectId: self::PROJECT,
-            subscriptionId: $subscription->id,
-            seq: $current->seq,
-            reference: 'virement-2026-11-01',
-            actor: 'test:billing',
-            correlationId: null,
-        ));
+        // ADR-0136 §4 — the receipt settles the period it opens and
+        // releases the contract, exactly as the payment online does: the
+        // first period needs no other declaration.
+        self::assertNotNull(
+            DB::table('subscription_periods')->where('id', $current->id)->value('paid_at'),
+        );
 
         $view = app(GetSubscription::class)->get(
             new GetSubscriptionCommand(self::PROJECT, $subscription->id),

@@ -13,9 +13,16 @@ use Core\Billing\Domain\Exception\InvalidBillingSettings;
  * les réglages du projet, au même titre que les correspondances
  * capacité → compteur (ADR-0074 §5).
  *
- * Il porte quatre choses — le compteur étendu, la quantité, le prix
- * unitaire et le libellé lu par le client — plus le `code` sous lequel le
+ * Il porte cinq choses — le compteur étendu, la quantité, le **prix du
+ * pack**, et le libellé lu par le client — plus le `code` sous lequel le
  * projet range son offre. Le client final ne voit jamais le code.
+ *
+ * ADR-0135 §2 — le pack porte un **prix fixe**, pas un prix unitaire.
+ * L'opérateur saisit « 1000 messages = 1000 XAF » ; il ne saisit plus
+ * « 1000 messages à 1000 XAF l'unité », qui se multipliait en
+ * 1 000 000 XAF sur la facture du client. Le prix unitaire n'est plus
+ * qu'une **conséquence** : il se déduit du prix du pack, et il n'existe
+ * que parce que le supplément fige ses conditions (ADR-0117 §4).
  *
  * Les règles vivent ici, dans le code : le schéma ne porte pas de règle
  * métier (ADR-0074 §1).
@@ -26,13 +33,13 @@ final readonly class SupplementPack
     public const MAXIMUM_PER_PROJECT = 20;
 
     /**
-     * Les bornes du catalogue — la multiplication quantité × prix doit
-     * rester dans l'entier 64 bits, et un pack au-delà de ces bornes
-     * n'est de toute façon pas un pack.
+     * Les bornes du catalogue — le prix du pack doit rester dans l'entier
+     * 64 bits, et un pack au-delà de ces bornes n'est de toute façon pas
+     * un pack.
      */
     public const MAXIMUM_QUANTITY = 1_000_000;
 
-    public const MAXIMUM_UNIT_PRICE_MINOR = 100_000_000;
+    public const MAXIMUM_PRICE_MINOR = 100_000_000;
 
     private function __construct(
         /** L'identifiant stable du pack dans son projet (« pack-50 »). */
@@ -41,8 +48,8 @@ final readonly class SupplementPack
         public string $meter,
         /** Le nombre d'unités ajoutées à la limite. */
         public int $quantity,
-        /** Le prix d'une unité, en unités mineures (G5). */
-        public int $unitPriceMinor,
+        /** Le prix **total** du pack, en unités mineures (G5). */
+        public int $priceMinor,
         /** Le libellé lu par le client (« Pack de 50 messages »). */
         public string $label,
     ) {}
@@ -59,7 +66,7 @@ final readonly class SupplementPack
         string $code,
         string $meter,
         int $quantity,
-        int $unitPriceMinor,
+        int $priceMinor,
         string $label,
     ): self {
         if (preg_match('/^[a-z0-9_-]{1,64}$/', $code) !== 1) {
@@ -78,7 +85,7 @@ final readonly class SupplementPack
             throw InvalidBillingSettings::because('Un pack porte au plus '.self::MAXIMUM_QUANTITY.' unités.');
         }
 
-        if ($unitPriceMinor < 0) {
+        if ($priceMinor < 0) {
             throw InvalidBillingSettings::because('Le prix d\'un pack ne peut pas être négatif.');
         }
 
@@ -87,14 +94,28 @@ final readonly class SupplementPack
         // supplément à prix nul est refusé avant toute écriture
         // (ADR-0117 §4). Un pack offert serait donc une offre que le
         // portail proposerait et que personne ne pourrait acheter.
-        if ($unitPriceMinor === 0) {
+        if ($priceMinor === 0) {
             throw InvalidBillingSettings::because(
                 'Un pack porte un prix strictement positif : le Core ne peut pas facturer un montant nul.'
             );
         }
 
-        if ($unitPriceMinor > self::MAXIMUM_UNIT_PRICE_MINOR) {
+        if ($priceMinor > self::MAXIMUM_PRICE_MINOR) {
             throw InvalidBillingSettings::because('Le prix d\'un pack est plafonné : au-delà, la multiplication déborderait.');
+        }
+
+        // ADR-0135 §2 — le prix du pack est **exactement** le prix de ce
+        // que le client achète. Le supplément fige ses conditions sous la
+        // forme « quantité × prix unitaire » (ADR-0117 §4) : si le prix
+        // du pack ne se divise pas par la quantité, le prix unitaire
+        // serait une fraction, et une facture ne porte pas de fraction
+        // (G5). Le pack est donc refusé, avec le chiffre qui manque.
+        if ($priceMinor % $quantity !== 0) {
+            throw InvalidBillingSettings::because(sprintf(
+                'Le prix du pack (%s) doit être divisible par la quantité (%s) : sinon le prix d\'une unité ne serait pas un nombre entier.',
+                number_format($priceMinor, 0, ',', ' '),
+                number_format($quantity, 0, ',', ' '),
+            ));
         }
 
         $label = trim($label);
@@ -107,7 +128,7 @@ final readonly class SupplementPack
             throw InvalidBillingSettings::because('Le libellé d\'un pack ne dépasse pas 120 caractères.');
         }
 
-        return new self($code, $meter, $quantity, $unitPriceMinor, $label);
+        return new self($code, $meter, $quantity, $priceMinor, $label);
     }
 
     /**
@@ -116,6 +137,11 @@ final readonly class SupplementPack
      * Une ligne illisible est **ignorée** plutôt que fatale : un réglage
      * corrompu ne doit pas rendre le portail illisible.
      *
+     * Une ligne écrite avant l'ADR-0135 portait un prix **unitaire** :
+     * elle est lue par le prix du pack qu'elle décrivait — la même
+     * offre, la même facture. La prochaine sauvegarde du catalogue la
+     * réécrit au format nouveau.
+     *
      * @param array<array-key, mixed> $data
      */
     public static function fromArray(array $data): ?self
@@ -123,15 +149,26 @@ final readonly class SupplementPack
         $code = $data['code'] ?? null;
         $meter = $data['meter'] ?? null;
         $quantity = $data['quantity'] ?? null;
-        $price = $data['unit_price_minor'] ?? null;
         $label = $data['label'] ?? null;
 
         if (! is_string($code) || ! is_string($meter) || ! is_string($label)) {
             return null;
         }
 
-        if (! is_int($quantity) || ! is_int($price)) {
+        if (! is_int($quantity)) {
             return null;
+        }
+
+        $price = $data['price_minor'] ?? null;
+
+        if (! is_int($price)) {
+            $unitPrice = $data['unit_price_minor'] ?? null;
+
+            if (! is_int($unitPrice)) {
+                return null;
+            }
+
+            $price = $unitPrice * $quantity;
         }
 
         try {
@@ -144,7 +181,7 @@ final readonly class SupplementPack
     /**
      * Le pack tel qu'il est rangé dans les réglages.
      *
-     * @return array{code: string, meter: string, quantity: int, unit_price_minor: int, label: string}
+     * @return array{code: string, meter: string, quantity: int, price_minor: int, label: string}
      */
     public function toArray(): array
     {
@@ -152,16 +189,27 @@ final readonly class SupplementPack
             'code' => $this->code,
             'meter' => $this->meter,
             'quantity' => $this->quantity,
-            'unit_price_minor' => $this->unitPriceMinor,
+            'price_minor' => $this->priceMinor,
             'label' => $this->label,
         ];
     }
 
     /**
-     * Ce que coûte le pack, en unités mineures (G5).
+     * Ce que coûte le pack, en unités mineures (G5) — ADR-0135 §2 : c'est
+     * son prix, tel que l'opérateur l'a saisi.
      */
     public function totalMinor(): int
     {
-        return $this->quantity * $this->unitPriceMinor;
+        return $this->priceMinor;
+    }
+
+    /**
+     * Le prix d'une unité — une **conséquence** du prix du pack, jamais
+     * une saisie. Le supplément fige ses conditions sous cette forme
+     * (ADR-0117 §4).
+     */
+    public function unitPriceMinor(): int
+    {
+        return intdiv($this->priceMinor, $this->quantity);
     }
 }

@@ -33,7 +33,13 @@ final class Invoice
         public readonly string $projectId,
         public readonly string $customerId,
         public readonly ?string $subscriptionId,
-        public readonly ?string $periodId,
+        /**
+         * ADR-0137 §2 — the period this invoice bills, when it is known
+         * at the issuance. The **first** invoice of a contract is born
+         * without one: the period opens when the money arrives, and the
+         * link is closed at that moment (`attachPeriod`).
+         */
+        public ?string $periodId,
         public ?string $number,
         public InvoiceStatus $status,
         public readonly string $currency,
@@ -198,5 +204,18 @@ final class Invoice
     public function isSettled(): bool
     {
         return $this->amountPaidMinor >= $this->totalMinor;
+    }
+
+    /**
+     * ADR-0137 §2 — the invoice of a contract that has just started
+     * names the period it opened.
+     *
+     * The link is closed **after** the issuance, and only for the period
+     * that did not exist at the issuance: the document itself never
+     * moves (ADR-0073 §1 — the trigger does not watch this column).
+     */
+    public function attachPeriod(string $periodId): void
+    {
+        $this->periodId = $periodId;
     }
 }

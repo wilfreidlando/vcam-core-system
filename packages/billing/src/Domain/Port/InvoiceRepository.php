@@ -31,6 +31,16 @@ interface InvoiceRepository
     public function findByPeriodId(string $periodId): ?Invoice;
 
     /**
+     * ADR-0137 §3 — the open invoice of a contract, whichever it is.
+     *
+     * The **first** invoice of a contract carries no period (the period
+     * opens when the money arrives): it is found by the contract it
+     * bills. The oldest open invoice comes first — it is the one the
+     * order waits for.
+     */
+    public function findOpenBySubscriptionId(string $subscriptionId): ?Invoice;
+
+    /**
      * ADR-0088 §2 — the invoices of a project, page after page.
      *
      * @param string|null $status the canonical status to filter on, `null` for every status

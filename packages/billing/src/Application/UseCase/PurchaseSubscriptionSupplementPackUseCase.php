@@ -103,7 +103,15 @@ final readonly class PurchaseSubscriptionSupplementPackUseCase implements Purcha
                 subscriptionId: $command->subscriptionId,
                 meter: $pack->meter,
                 quantity: $pack->quantity,
-                unitPriceMinor: $pack->unitPriceMinor,
+                // ADR-0135 §2 — le prix unitaire est **déduit** du prix du
+                // pack ; le supplément fige ses conditions sous cette
+                // forme (ADR-0117 §4).
+                unitPriceMinor: $pack->unitPriceMinor(),
+                // ADR-0135 §3 — la facture porte le pack comme un produit :
+                // « une quantité, au prix du pack ». Le client ne lit plus
+                // « 1 000 × 1 XAF », il lit « Pack de 1 000 messages —
+                // 1 000 XAF ».
+                fixedPriceMinor: $pack->priceMinor,
                 // Le libellé du pack est la ligne de la facture : le
                 // client lit ce qu'il a acheté (ADR-0119 §5).
                 description: $pack->label,

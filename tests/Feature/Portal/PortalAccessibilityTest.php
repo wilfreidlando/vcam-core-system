@@ -300,6 +300,8 @@ final class PortalAccessibilityTest extends TestCase
 
             public ?string $changeableSubscriptionId = null;
 
+            public ?string $immediateSubscriptionId = null;
+
             /** @var list<stdClass> */
             public array $options;
 
@@ -309,6 +311,15 @@ final class PortalAccessibilityTest extends TestCase
             }
 
             public function canChange(): bool
+            {
+                return false;
+            }
+
+            /**
+             * ADR-0137 §5 — the change **now** is not offered here: the
+             * contract of this fixture runs no billed period to close.
+             */
+            public function canChangeNow(): bool
             {
                 return false;
             }

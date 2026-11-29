@@ -301,8 +301,8 @@ final class PortalPackPurchaseTest extends TestCase
     }
 
     /**
-     * Le catalogue du projet : un pack de cinquante messages à 5 000
-     * l'unité.
+     * Le catalogue du projet : un pack de cinquante messages à 250 000
+     * le pack (ADR-0135 §2 — le prix saisi est celui du pack).
      */
     private function catalogue(string $projectId, string $label = 'Pack de 50 messages'): void
     {
@@ -323,7 +323,7 @@ final class PortalPackPurchaseTest extends TestCase
                 'code' => 'pack-50',
                 'meter' => self::METER,
                 'quantity' => 50,
-                'unit_price_minor' => 5_000,
+                'price_minor' => 250_000,
                 'label' => $label,
             ]],
         ), AccessScope::platform());

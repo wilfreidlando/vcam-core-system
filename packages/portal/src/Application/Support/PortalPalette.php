@@ -31,14 +31,14 @@ final class PortalPalette
 
     /**
      * Backgrounds the brand text can land on, light theme: the page, the card,
-     * the muted fill. The 10 % tint (`--brand-soft`) is added per brand.
+     * the secondary surface. The 10 % tint (`--brand-soft`) is added per brand.
      *
      * @var list<string>
      */
-    private const LIGHT_SURFACES = ['#ffffff', '#f5f6f8', '#eef1f5'];
+    private const LIGHT_SURFACES = ['#ffffff', '#f4f6f9', '#fafbfc'];
 
     /** @var list<string> */
-    private const DARK_SURFACES = ['#111a2c', '#0b1220', '#1a2640'];
+    private const DARK_SURFACES = ['#111827', '#0a0f1a', '#0d1420'];
 
     /** `--brand-soft` is `color-mix(in srgb, var(--brand) 10%, var(--surface))`. */
     private const TINT = 0.10;
@@ -83,10 +83,15 @@ final class PortalPalette
     {
         $brand = self::normalize($hex);
 
+        // ADR-0134 §3 — the customer chose a theme (ADR-0134 §3): the brand
+        // as **text** depends on the theme, not on the operating system. A
+        // customer who asked for the light theme on a dark system must still
+        // read the brand text on a light surface.
         return ':root{--brand:'.$brand
             .';--brand-ink:'.self::ink($brand)
             .';--brand-text:'.self::textLight($brand).';}'
-            .'@media (prefers-color-scheme:dark){:root{--brand-text:'.self::textDark($brand).';}}';
+            .'@media (prefers-color-scheme:dark){html:not([data-theme="light"]){--brand-text:'.self::textDark($brand).';}}'
+            .'html[data-theme="dark"]{--brand-text:'.self::textDark($brand).';}';
     }
 
     /**

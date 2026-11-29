@@ -4,20 +4,26 @@ declare(strict_types=1);
 
 namespace Core\Billing\Application\UseCase;
 
+use Core\Billing\Application\Service\PeriodInvoiceIssuer;
 use Core\Billing\Application\Service\SubscriptionViewBuilder;
 use Core\Billing\Application\Support\SubscriptionEvents;
 use Core\Billing\Contracts\ChangeSubscriptionPlan;
 use Core\Billing\Contracts\ChangeSubscriptionPlanCommand;
 use Core\Billing\Contracts\SubscriptionView;
+use Core\Billing\Contracts\VoidInvoice;
+use Core\Billing\Contracts\VoidInvoiceCommand;
 use Core\Billing\Domain\Exception\InvalidSubscriptionTransition;
 use Core\Billing\Domain\Exception\PlanNotFound;
 use Core\Billing\Domain\Exception\SubscriptionNotFound;
+use Core\Billing\Domain\Model\InvoiceStatus;
 use Core\Billing\Domain\Model\PeriodKind;
 use Core\Billing\Domain\Model\PeriodState;
 use Core\Billing\Domain\Model\PlanVersion;
 use Core\Billing\Domain\Model\Subscription;
 use Core\Billing\Domain\Model\SubscriptionPeriod;
+use Core\Billing\Domain\Model\SubscriptionStatus;
 use Core\Billing\Domain\Port\BillingSettingsRepository;
+use Core\Billing\Domain\Port\InvoiceRepository;
 use Core\Billing\Domain\Port\PlanRepository;
 use Core\Billing\Domain\Port\PlanVersionRepository;
 use Core\Billing\Domain\Port\SubscriptionPeriodRepository;
@@ -58,6 +64,9 @@ final readonly class ChangeSubscriptionPlanUseCase implements ChangeSubscription
         private SubscriptionViewBuilder $views,
         private Identifier $identifier,
         private Clock $clock,
+        private PeriodInvoiceIssuer $invoices,
+        private InvoiceRepository $invoiceRepository,
+        private VoidInvoice $voidInvoice,
     ) {}
 
     public function changePlan(ChangeSubscriptionPlanCommand $command): SubscriptionView
@@ -138,6 +147,11 @@ final readonly class ChangeSubscriptionPlanUseCase implements ChangeSubscription
     /**
      * ADR-0072 §5 — the change takes effect now: the current period is
      * closed and a new one starts with the new terms.
+     *
+     * ADR-0137 §5 — the new period is **billed**: it carries its own
+     * invoice, and the bill of the renewal the scheduler may have
+     * prepared is annulled with it (the two would bill the same period
+     * twice, at two different prices).
      */
     private function applyNow(Subscription $subscription, PlanVersion $version, DateTimeImmutable $now): void
     {
@@ -183,6 +197,13 @@ final readonly class ChangeSubscriptionPlanUseCase implements ChangeSubscription
         $next = $current === null ? null : $this->periods->findBySeq($subscription->id, $current->seq + 1);
 
         if ($next !== null) {
+            // ADR-0137 §5 — the bill of the prepared renewal is annulled:
+            // it billed the **old** terms, and the period it belongs to
+            // now runs with the **new** ones. A renewal already paid is
+            // money the customer gave for this period: the change is
+            // refused rather than silently swallowing it.
+            $this->annulThePreparedInvoiceOf($next, $subscription);
+
             $next->startsAt = $now;
             $next->endsAt = $version->interval->endOf($now, $zone);
             $next->kind = PeriodKind::Paid;
@@ -214,5 +235,62 @@ final readonly class ChangeSubscriptionPlanUseCase implements ChangeSubscription
         }
 
         $subscription->attachPeriod($period->id, $now);
+
+        // ADR-0137 §5 — the new period is **billed**: the customer who
+        // changes his offer now has a new period, and that period has a
+        // bill. The invoice is issued in this very transaction, like
+        // the renewal's (ADR-0094 §6), and it falls due when the period
+        // ends.
+        //
+        // A contract in trial is free (ADR-0072 §1): its trial is not
+        // billed, and it keeps no bill.
+        if ($subscription->status !== SubscriptionStatus::Trialing) {
+            $period->invoiceId = $this->invoices->issue($subscription, $period);
+        }
+
+        $this->periods->save($period);
+    }
+
+    /**
+     * ADR-0137 §5 — the bill of a renewal that was prepared and not paid
+     * is annulled: the period it belonged to now runs with the new
+     * terms, and the two bills would cover the same month at two
+     * different prices.
+     *
+     * A renewal **already paid** is money the customer gave for this
+     * period: the immediate change is refused rather than swallowing it.
+     */
+    private function annulThePreparedInvoiceOf(SubscriptionPeriod $period, Subscription $subscription): void
+    {
+        if ($period->invoiceId === null) {
+            return;
+        }
+
+        $invoice = $this->invoiceRepository->findById($period->invoiceId);
+
+        if ($invoice === null) {
+            return;
+        }
+
+        // The money of that period is the customer's: the change is
+        // refused rather than swallowing it.
+        if ($invoice->isSettled() || $invoice->amountPaidMinor > 0) {
+            throw new InvalidSubscriptionTransition(
+                'The renewal of this contract is already paid: an immediate change of plan is refused (ADR-0137 §5).',
+            );
+        }
+
+        // An annulled or written-off bill needs nothing: there is no
+        // receivable left to counter-pass.
+        if ($invoice->status !== InvoiceStatus::Open) {
+            return;
+        }
+
+        $this->voidInvoice->void(new VoidInvoiceCommand(
+            projectId: $subscription->projectId,
+            invoiceId: $invoice->id,
+            reason: 'Le renouvellement préparé a été annulé : le contrat change d\'offre dès maintenant (ADR-0137 §5).',
+            actor: 'service:billing',
+        ));
     }
 }

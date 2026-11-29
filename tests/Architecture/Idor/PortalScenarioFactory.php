@@ -110,9 +110,7 @@ final class PortalScenarioFactory
 
         $scenario = new self($a, $b, $other, $cookie, $principal === null ? '' : $session->csrfToken($principal), $secondPlan);
 
-        $scenario->prepare($route);
-
-        return $scenario;
+        return $scenario->prepare($route);
     }
 
     /**
@@ -123,6 +121,7 @@ final class PortalScenarioFactory
         return match ($nature) {
             Nature::Invoice => new ResourceRequest(['invoiceId' => $owner->invoiceId]),
             Nature::Subscription => new ResourceRequest(['subscriptionId' => $owner->subscriptionId]),
+            Nature::PendingOrder => new ResourceRequest(['subscriptionId' => (string) $owner->pendingSubscriptionId]),
             Nature::Plan => new ResourceRequest(['planCode' => $owner->planCode]),
             Nature::EntryLink => new ResourceRequest(['token' => self::openLink($owner->projectId, $owner->customerRef)]),
             Nature::Project => new ResourceRequest(['projectId' => $owner->projectId]),
@@ -190,9 +189,25 @@ final class PortalScenarioFactory
      * of being refused before it — and so the positive control exercises a
      * real gesture.
      */
-    private function prepare(string $route): void
+    private function prepare(string $route): self
     {
         switch ($route) {
+            // ADR-0136 §1, §2, §3 — the gestures about an **order**: the
+            // contract that waits for its first invoice. The customer
+            // under test and her neighbour both get one, on the second
+            // offer of the project (a customer holds one live contract
+            // per offer, ADR-0072 §1).
+            case 'portal.subscriptions.invoice':
+            case 'portal.subscriptions.abandon':
+                return new self(
+                    $this->a->withPendingOrder($this->pendingOrder($this->a)),
+                    $this->b->withPendingOrder($this->pendingOrder($this->b)),
+                    $this->other,
+                    $this->cookie,
+                    $this->csrf,
+                    $this->secondPlan,
+                );
+
             case 'portal.subscriptions.keep':
                 // « Keep renewing » only means something on a contract that
                 // really ends.
@@ -213,6 +228,29 @@ final class PortalScenarioFactory
             default:
                 break;
         }
+
+        return $this;
+    }
+
+    /**
+     * ADR-0136 §1 — an order: a contract born `incomplete`, without a
+     * period, without an invoice and without a receivable.
+     */
+    private function pendingOrder(PortalTenant $tenant): string
+    {
+        $subscription = app(CreateSubscription::class)->create(new CreateSubscriptionCommand(
+            projectId: $tenant->projectId,
+            customerRef: $tenant->customerRef,
+            planCode: $this->secondPlan,
+            trialDays: 0,
+            startAt: null,
+            idempotencyKey: 'idor-portal-pending-'.Str::uuid(),
+            actor: 'test:idor',
+            correlationId: null,
+            issueFirstInvoice: false,
+        ));
+
+        return $subscription->id;
     }
 
     /**

@@ -39,6 +39,7 @@ use Core\Billing\Application\UseCase\GetSubscriptionUseCase;
 use Core\Billing\Application\UseCase\GetTenantSchemaUseCase;
 use Core\Billing\Application\UseCase\GrantComplimentaryPeriodUseCase;
 use Core\Billing\Application\UseCase\IssueInvoiceUseCase;
+use Core\Billing\Application\UseCase\IssueSubscriptionInvoiceUseCase;
 use Core\Billing\Application\UseCase\KeepSubscriptionRenewingUseCase;
 use Core\Billing\Application\UseCase\ListCustomerSettlementsUseCase;
 use Core\Billing\Application\UseCase\ListCustomersUseCase;
@@ -94,6 +95,7 @@ use Core\Billing\Contracts\GetSubscription;
 use Core\Billing\Contracts\GetTenantSchema;
 use Core\Billing\Contracts\GrantComplimentaryPeriod;
 use Core\Billing\Contracts\IssueInvoice;
+use Core\Billing\Contracts\IssueSubscriptionInvoice;
 use Core\Billing\Contracts\KeepSubscriptionRenewing;
 use Core\Billing\Contracts\ListCustomers;
 use Core\Billing\Contracts\ListCustomerSettlements;
@@ -276,6 +278,9 @@ final class BillingServiceProvider extends ServiceProvider
         $this->app->bind(ResumeSubscription::class, ResumeSubscriptionUseCase::class);
         $this->app->bind(GrantComplimentaryPeriod::class, GrantComplimentaryPeriodUseCase::class);
         $this->app->bind(ConfirmSubscriptionPeriodPayment::class, ConfirmSubscriptionPeriodPaymentUseCase::class);
+        // ADR-0136 §2 — the first invoice of a contract, at the
+        // customer's request: the portal's « Recevoir la facture ».
+        $this->app->bind(IssueSubscriptionInvoice::class, IssueSubscriptionInvoiceUseCase::class);
 
         // ADR-0117 §4 — the purchase of units added on top of the limit
         // of a metered feature, and the history of those purchases.

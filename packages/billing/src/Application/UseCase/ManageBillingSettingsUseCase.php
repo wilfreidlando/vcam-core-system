@@ -150,7 +150,7 @@ final readonly class ManageBillingSettingsUseCase implements ManageBillingSettin
      * l'offre est vérifiée **dans le projet** : un pack d'un compteur que
      * le projet ne compte pas ne serait jamais proposé à personne.
      *
-     * @param list<array{code: string, meter: string, quantity: int, unit_price_minor: int, label: string}> $declared
+     * @param list<array{code: string, meter: string, quantity: int, price_minor: int, label: string}> $declared
      * @param array<string, string> $meterMappings the capability => meter declarations of the project
      * @return list<SupplementPack>
      */
@@ -169,7 +169,7 @@ final readonly class ManageBillingSettingsUseCase implements ManageBillingSettin
                 $row['code'],
                 $row['meter'],
                 $row['quantity'],
-                $row['unit_price_minor'],
+                $row['price_minor'],
                 $row['label'],
             );
 
@@ -238,7 +238,8 @@ final readonly class ManageBillingSettingsUseCase implements ManageBillingSettin
                 $pack->code,
                 $pack->meter,
                 $pack->quantity,
-                $pack->unitPriceMinor,
+                $pack->priceMinor,
+                $pack->unitPriceMinor(),
                 $pack->totalMinor(),
                 $pack->label,
             );
