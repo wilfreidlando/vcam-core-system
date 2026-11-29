@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Tests\Integration;
 
+use Core\Billing\Contracts\ApproveManualReceipt;
+use Core\Billing\Contracts\ApproveManualReceiptCommand;
 use Core\Billing\Contracts\CreateInvoice;
 use Core\Billing\Contracts\CreateInvoiceCommand;
 use Core\Billing\Contracts\CreatePlan;
@@ -21,6 +23,8 @@ use Core\Billing\Contracts\PayInvoiceCommand;
 use Core\Billing\Contracts\PayInvoiceResult;
 use Core\Billing\Contracts\PublishPlanVersion;
 use Core\Billing\Contracts\PublishPlanVersionCommand;
+use Core\Billing\Contracts\RecordManualReceipt;
+use Core\Billing\Contracts\RecordManualReceiptCommand;
 use Core\Billing\Contracts\UpsertCustomer;
 use Core\Billing\Contracts\UpsertCustomerCommand;
 use Core\Identity\Contracts\CreateOrganization;
@@ -344,13 +348,27 @@ final class PortalFlowTest extends TestCase
         $cookie = $this->loginAs($token, 'AE0001');
         $csrf = $this->csrfOf($cookie);
 
-        // The catalogue of public plans is always visible; the button to move is not.
+        // ADR-0134 §2 — the gesture is proposed by default: a project that
+        // has never configured its portal lets the customer move.
         $catalogue = $this->withUnencryptedCookie('portal', $cookie)->get('/portal/plans')->assertOk();
         $catalogue->assertSee('Premium')->assertSee('Votre offre');
-        $catalogue->assertDontSee('Choisir cette offre')->assertDontSee('secret');
-        // …and the action is refused until the project allows it.
+        $catalogue->assertSee('Choisir cette offre')->assertDontSee('secret');
+
+        // ADR-0137 §5 — a contract in trial has no billed period to
+        // close: the change **now** is not offered.
+        $catalogue->assertDontSee('Choisir et facturer maintenant');
+
+        // …and the project may close it: the button disappears, the gesture
+        // is refused.
+        $this->putJson('/v1/portal/settings', ['display_name' => 'Mon SaaS', 'allow_plan_change' => false], $this->auth($token))->assertOk();
+        $cookie = $this->loginAs($token, 'AE0001');
+        $csrf = $this->csrfOf($cookie);
+
+        $closed = $this->withUnencryptedCookie('portal', $cookie)->get('/portal/plans')->assertOk();
+        $closed->assertDontSee('Choisir cette offre');
         $this->withUnencryptedCookie('portal', $cookie)->post('/portal/subscriptions/'.$subscription->id.'/change-plan', ['_csrf' => $csrf, 'plan' => 'premium'])->assertStatus(422);
 
+        // The project opens it again.
         $this->putJson('/v1/portal/settings', ['display_name' => 'Mon SaaS', 'allow_plan_change' => true], $this->auth($token))->assertOk();
         $cookie = $this->loginAs($token, 'AE0001');
         $csrf = $this->csrfOf($cookie);
@@ -366,6 +384,69 @@ final class PortalFlowTest extends TestCase
         $this->withUnencryptedCookie('portal', $cookie)->post('/portal/subscriptions/'.$subscription->id.'/change-plan', ['_csrf' => $csrf, 'plan' => 'premium'])
             ->assertRedirect('/portal/subscriptions');
         self::assertNotNull(DB::table('subscriptions')->where('id', $subscription->id)->value('pending_plan_version_id'));
+    }
+
+    #[Test]
+    public function a_customer_can_change_plan_now_and_the_new_period_is_billed(): void
+    {
+        [$token, $projectId] = $this->project(['portal:write']);
+        $this->customer($projectId, 'AE0001');
+        $this->plan($projectId, 'pro', 25_000);
+        $this->plan($projectId, 'premium', 60_000);
+
+        $subscription = app(CreateSubscription::class)->create(new CreateSubscriptionCommand(
+            projectId: $projectId, customerRef: 'AE0001', planCode: 'pro', trialDays: null, startAt: null,
+            idempotencyKey: 'sub-now', actor: 'test', correlationId: null,
+        ));
+
+        // ADR-0137 §1 — the contract waits for its money: the receipt
+        // opens the first period and releases it.
+        $invoice = DB::table('invoices')->where('subscription_id', $subscription->id)->first();
+        self::assertNotNull($invoice);
+        self::assertIsString($invoice->id);
+        self::assertIsNumeric($invoice->total_minor);
+
+        $receipt = app(RecordManualReceipt::class)->record(new RecordManualReceiptCommand(
+            projectId: $projectId, invoiceId: $invoice->id, method: 'bank_transfer', reference: 'VIR-1',
+            amountMinor: (int) $invoice->total_minor, currency: 'XAF',
+            receivedAt: now()->subHour()->format('Y-m-d\TH:i:s\Z'),
+            recordedBy: '00000000-0000-4000-8000-000000000000',
+            actor: 'operator:00000000-0000-4000-8000-000000000000', correlationId: null,
+        ));
+
+        app(ApproveManualReceipt::class)->approve(new ApproveManualReceiptCommand(
+            projectId: $projectId, receiptId: $receipt->id, approver: '00000000-0000-4000-8000-000000000000',
+            approved: true, actor: 'operator:00000000-0000-4000-8000-000000000000', correlationId: null,
+        ));
+
+        self::assertSame('active', DB::table('subscriptions')->where('id', $subscription->id)->value('status'));
+
+        $cookie = $this->loginAs($token, 'AE0001');
+        $csrf = $this->csrfOf($cookie);
+
+        // ADR-0137 §5 — the two moments are offered side by side.
+        $page = $this->withUnencryptedCookie('portal', $cookie)->get('/portal/plans')->assertOk();
+        $page->assertSee('Choisir cette offre')->assertSee('Choisir et facturer maintenant');
+
+        $this->withUnencryptedCookie('portal', $cookie)->post('/portal/subscriptions/'.$subscription->id.'/change-plan', [
+            '_csrf' => $csrf, 'plan' => 'premium', 'when' => 'immediate',
+        ])->assertRedirect('/portal/subscriptions');
+
+        // The new period runs **now**, and it is billed.
+        $running = DB::table('subscription_periods')
+            ->where('subscription_id', $subscription->id)->where('state', 'current')->first();
+
+        self::assertNotNull($running);
+        self::assertNotNull($running->invoice_id);
+
+        $new = DB::table('invoices')->where('id', $running->invoice_id)->first();
+        self::assertNotNull($new);
+        self::assertSame('open', $new->status);
+        self::assertIsNumeric($new->subtotal_minor);
+        self::assertSame(60_000, (int) $new->subtotal_minor);
+
+        // The change is not armed for the end of the period: it happened.
+        self::assertNull(DB::table('subscriptions')->where('id', $subscription->id)->value('pending_plan_version_id'));
     }
 
     #[Test]
@@ -438,20 +519,21 @@ final class PortalFlowTest extends TestCase
         $nonce = str_repeat('ab', 16);
         $act = fn (string $path, array $body = []) => $this->withUnencryptedCookie('portal', $cookie)->post($path, ['_csrf' => $csrf] + $body);
 
-        // Nothing is self-service until the project says so.
-        $act('/portal/plans/pro/subscribe', ['nonce' => $nonce])->assertStatus(422);
+        // ADR-0134 §2 — a project that has never configured its portal is
+        // self-service: a customer with no contract sees « Souscrire » and
+        // takes one; a replay is not a second contract.
+        $this->withUnencryptedCookie('portal', $cookie)->get('/portal/plans')->assertOk()->assertSee('Souscrire');
+        // ADR-0136 §1 — the click records an order, not a bill: the customer
+        // lands on the page where he asks for his invoice.
+        $act('/portal/plans/pro/subscribe', ['nonce' => $nonce])->assertRedirect('/portal/subscriptions');
+        // A double click is a success, not an error: the customer got what it asked for.
+        $act('/portal/plans/pro/subscribe', ['nonce' => $nonce])->assertRedirect('/portal/subscriptions');
+        self::assertSame(1, DB::table('subscriptions')->count());
+        $act('/portal/plans/ghost/subscribe', ['nonce' => str_repeat('cd', 16)])->assertStatus(422);
 
         $this->putJson('/v1/portal/settings', ['display_name' => 'Mon SaaS', 'allow_plan_change' => true, 'allow_self_cancel' => true], $this->auth($token))->assertOk();
         $cookie = $this->loginAs($token, 'AE0001');
         $csrf = $this->csrfOf($cookie);
-
-        // A customer with no contract sees « Souscrire » and takes one; a replay is not a second contract.
-        $this->withUnencryptedCookie('portal', $cookie)->get('/portal/plans')->assertOk()->assertSee('Souscrire');
-        $act('/portal/plans/pro/subscribe', ['nonce' => $nonce])->assertRedirect('/portal/invoices');
-        // A double click is a success, not an error: the customer got what it asked for.
-        $act('/portal/plans/pro/subscribe', ['nonce' => $nonce])->assertRedirect('/portal/invoices');
-        self::assertSame(1, DB::table('subscriptions')->count());
-        $act('/portal/plans/ghost/subscribe', ['nonce' => str_repeat('cd', 16)])->assertStatus(422);
 
         // Bring the contract to life with a complimentary period.
         $subscriptionId = $this->scalar(DB::table('subscriptions')->value('id'));
@@ -474,7 +556,7 @@ final class PortalFlowTest extends TestCase
         $page = $this->withUnencryptedCookie('portal', $cookie)->get('/portal/subscriptions')->assertSee('Renouveler mon abonnement');
         preg_match('/name="nonce" value="([a-f0-9]+)"/', $this->html($page), $found);
 
-        $act('/portal/subscriptions/'.$subscriptionId.'/renew', ['nonce' => $found[1] ?? ''])->assertRedirect('/portal/invoices');
+        $act('/portal/subscriptions/'.$subscriptionId.'/renew', ['nonce' => $found[1] ?? ''])->assertRedirect('/portal/subscriptions');
         self::assertSame(2, DB::table('subscriptions')->count());
 
         // Another customer's contract cannot be renewed, kept or cancelled from this session.

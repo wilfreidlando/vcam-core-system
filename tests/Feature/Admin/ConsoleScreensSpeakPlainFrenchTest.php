@@ -118,6 +118,7 @@ final class ConsoleScreensSpeakPlainFrenchTest extends TestCase
         'resources/views/admin/auth/mfa-enroll.blade.php',
         'resources/views/admin/auth/mfa-verify.blade.php',
         'resources/views/admin/auth/step-up.blade.php',
+        'resources/views/admin/billing/customers/application.blade.php',
         'resources/views/admin/billing/customers/form.blade.php',
         'resources/views/admin/billing/customers/import.blade.php',
         'resources/views/admin/billing/customers/index.blade.php',

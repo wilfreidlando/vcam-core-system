@@ -103,7 +103,13 @@ final class SaasLifecycleFlowTest extends TestCase
         preg_match('/name="nonce" value="([a-f0-9]+)"/', $page, $nonce);
         $expired = $this->scalar(DB::table('subscriptions')->where('status', 'expired')->value('id'));
         $this->withUnencryptedCookie('portal', $cookie)->post("/portal/subscriptions/{$expired}/renew", ['_csrf' => $csrf[1] ?? '', 'nonce' => $nonce[1] ?? ''])
-            ->assertRedirect('/portal/invoices');
+            ->assertRedirect('/portal/subscriptions');
+
+        // ADR-0136 §1 — a renewal is an order like any other: the
+        // customer asks for his invoice before he is billed.
+        $renewed = $this->scalar(DB::table('subscriptions')->where('status', 'incomplete')->orderByDesc('created_at')->value('id'));
+        $this->withUnencryptedCookie('portal', $cookie)->post("/portal/subscriptions/{$renewed}/invoice", ['_csrf' => $csrf[1] ?? ''])
+            ->assertRedirect();
 
         $this->payOpenInvoice();
         $this->assertRights(true);

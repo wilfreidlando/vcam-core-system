@@ -2,7 +2,12 @@
 @section('title', 'Profil')
 @section('content')
 @php use Core\Portal\Application\Support\PortalFormat as F; @endphp
-<h1>Profil</h1>
+<header class="page-head">
+    <div>
+        <h1>Profil</h1>
+        <p>Les informations de votre compte client.</p>
+    </div>
+</header>
 <section class="card">
     <dl class="facts">
         <div><dt>Nom</dt><dd>{{ $profile->displayName }}</dd></div>

@@ -37,6 +37,12 @@ Route::middleware([PortalSecurityHeaders::class])
 
         Route::get('/theme.css', [PortalPagesController::class, 'theme'])->middleware('throttle:portal-theme')->name('portal.theme');
 
+        // ADR-0134 §3 — the theme the customer chose. Outside the
+        // authenticated group: the choice is a preference, not a secret,
+        // and the login page offers it too. The CSP (`form-action
+        // 'self'`) already forbids a foreign site from posting here.
+        Route::post('/theme', [PortalPagesController::class, 'setTheme'])->middleware('throttle:portal-theme')->name('portal.theme.set');
+
         Route::middleware(['throttle:portal', AuthenticatePortal::class])->group(function (): void {
             Route::get('/', [PortalPagesController::class, 'home'])->name('portal.home');
             Route::get('/subscriptions', [PortalPagesController::class, 'subscriptions'])->name('portal.subscriptions');
@@ -49,6 +55,17 @@ Route::middleware([PortalSecurityHeaders::class])
             Route::post('/plans/{planCode}/subscribe', [PortalPagesController::class, 'subscribe'])
                 ->where('planCode', '[a-z0-9][a-z0-9_-]{0,63}')
                 ->name('portal.plans.subscribe');
+            // ADR-0136 §2 — the customer asks for his bill: the first
+            // invoice of the contract is issued, and the period starts on
+            // that day.
+            Route::post('/subscriptions/{subscriptionId}/invoice', [PortalPagesController::class, 'issueInvoice'])
+                ->whereUuid('subscriptionId')
+                ->name('portal.subscriptions.invoice');
+            // ADR-0136 §3 — the customer abandons an order that has no
+            // invoice yet.
+            Route::post('/subscriptions/{subscriptionId}/abandon', [PortalPagesController::class, 'abandonOrder'])
+                ->whereUuid('subscriptionId')
+                ->name('portal.subscriptions.abandon');
             Route::post('/subscriptions/{subscriptionId}/keep', [PortalPagesController::class, 'keepRenewing'])->whereUuid('subscriptionId')->name('portal.subscriptions.keep');
             Route::post('/subscriptions/{subscriptionId}/renew', [PortalPagesController::class, 'renew'])->whereUuid('subscriptionId')->name('portal.subscriptions.renew');
             Route::get('/plans', [PortalPagesController::class, 'plans'])->name('portal.plans');
@@ -61,6 +78,10 @@ Route::middleware([PortalSecurityHeaders::class])
             // console show.
             Route::get('/invoices/{invoiceId}/document', [PortalInvoiceDocumentController::class, 'document'])->whereUuid('invoiceId')->name('portal.invoices.document');
             Route::post('/invoices/{invoiceId}/pay', [PortalPagesController::class, 'pay'])->whereUuid('invoiceId')->name('portal.invoice.pay');
+            // ADR-0134 §4 — the customer abandons an order he does not
+            // want to pay: the invoice is annulled, the pack grants
+            // nothing.
+            Route::post('/invoices/{invoiceId}/abandon', [PortalPagesController::class, 'abandon'])->whereUuid('invoiceId')->name('portal.invoice.abandon');
             Route::get('/usage', [PortalPagesController::class, 'usage'])->name('portal.usage');
             // ADR-0119 §3 — l'achat d'un pack. Le code du pack voyage
             // dans le corps : il ne désigne pas une ressource d'un autre

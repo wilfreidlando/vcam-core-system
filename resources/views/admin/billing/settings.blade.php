@@ -101,9 +101,9 @@
                                    hint="Un compteur déclaré plus haut, dans « Limites d'usage »." />
                     <x-admin.field :name="'supplement_packs['.$index.'][quantity]'" label="Quantité" type="number" min="1"
                                    :value="$settings->supplementPacks[$index]->quantity ?? ''" />
-                    <x-admin.field :name="'supplement_packs['.$index.'][unit_price_minor]'" label="Prix (unités mineures)" type="number" min="0"
-                                   :value="$settings->supplementPacks[$index]->unitPriceMinor ?? ''"
-                                   hint="En unités mineures de la devise du projet (pour XAF : des francs, sans décimales)." />
+                    <x-admin.field :name="'supplement_packs['.$index.'][pack_price_minor]'" label="Prix du pack" type="number" min="1"
+                                   :value="$settings->supplementPacks[$index]->priceMinor ?? ''"
+                                   hint="Le prix total du pack, en unités mineures de la devise du projet (pour XAF : des francs). Il doit être divisible par la quantité : le prix d'une unité est déduit." />
                     <x-admin.field :name="'supplement_packs['.$index.'][label]'" label="Libellé" maxlength="120"
                                    :value="$settings->supplementPacks[$index]->label ?? ''"
                                    wrapper-class="sm:col-span-2 lg:col-span-3" />

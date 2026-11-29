@@ -85,6 +85,10 @@ final class PortalRouteManifest
             // would confirm the invoice exists somewhere.
             Entry::isolated('portal.invoice', Nature::Invoice, Outcome::NotFound, control: true),
             Entry::isolated('portal.invoice.pay', Nature::Invoice, Outcome::NotFound, control: true),
+            // ADR-0134 §4 — the customer abandons an order: a thing that
+            // belongs to another customer is not found, never told apart
+            // from one that does not exist (G-15).
+            Entry::isolated('portal.invoice.abandon', Nature::Invoice, Outcome::NotFound, control: true),
             // ADR-0125 §1 — the printable invoice: the document of the
             // customer of the session, or the page « Introuvable ».
             Entry::isolated('portal.invoices.document', Nature::Invoice, Outcome::NotFound, control: true),
@@ -97,6 +101,12 @@ final class PortalRouteManifest
             Entry::isolated('portal.subscriptions.change-plan', Nature::Subscription, Outcome::Refused, control: true),
             Entry::isolated('portal.subscriptions.keep', Nature::Subscription, Outcome::Refused, control: true),
             Entry::isolated('portal.subscriptions.renew', Nature::Subscription, Outcome::Refused, control: true),
+            // ADR-0136 §2 — the customer asks for the invoice of his
+            // order: an order of another customer is not found, like one
+            // that never existed.
+            Entry::isolated('portal.subscriptions.invoice', Nature::PendingOrder, Outcome::Refused, control: true),
+            // ADR-0136 §3 — the customer abandons his order.
+            Entry::isolated('portal.subscriptions.abandon', Nature::PendingOrder, Outcome::Refused, control: true),
 
             // ── The offers of the catalogue (ADR-0071) ──────────────────────
             // A customer subscribes alone to a **public** offer of her

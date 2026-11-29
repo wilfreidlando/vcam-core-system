@@ -8,7 +8,12 @@
     // permettre aucun geste : le rechargement n'y est pas dessiné.
     $readOnly = ($principal->readOnly ?? false);
 @endphp
-<h1>Utilisation</h1>
+<header class="page-head">
+    <div>
+        <h1>Utilisation</h1>
+        <p>Vos quotas, et le rechargement qui les prolonge quand vous en avez besoin.</p>
+    </div>
+</header>
 @if ($entitlements && $entitlements->active)
     <section class="card">
         @php $any = false; @endphp

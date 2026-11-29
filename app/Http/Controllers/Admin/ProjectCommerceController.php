@@ -263,7 +263,7 @@ final class ProjectCommerceController
                 refundFailedUsage: $request->boolean('refund_failed_usage'),
                 requireCustomerRef: $request->boolean('require_customer_ref'),
                 actor: $this->actor($operator),
-                supplementPacks: $this->packs($data['supplement_packs'] ?? null, array_values($meterMappings)),
+                supplementPacks: $this->packs($data['supplement_packs'] ?? null, array_values($meterMappings), strtoupper($data['default_currency'])),
                 // ADR-0129 §2 — absent, the choice is left as it is; present
                 // (the form always sends 0 or 1), it is the project's.
                 retainInvoiceIdentity: $request->has('retain_invoice_identity')
@@ -419,6 +419,13 @@ final class ProjectCommerceController
      * bloc entièrement vide est ignoré ; un bloc incomplet est refusé
      * par les mêmes règles qu'avant.
      *
+     * ADR-0135 §2 — le prix saisi est le **prix du pack**, pas le prix
+     * d'une unité : « 1 000 messages = 1 000 XAF ». Le prix unitaire
+     * est **déduit** (division exacte exigée, ADR-0135 §2) : un prix
+     * de pack qui ne se divise pas ne donnerait pas de prix d'unité
+     * entier, et le supplément fige ses conditions en unités mineures
+     * entières (G5).
+     *
      * Le prix est en unités mineures de la devise du projet (G5 : jamais
      * de float) ; pour XAF, l'unité mineure est le franc.
      *
@@ -426,9 +433,9 @@ final class ProjectCommerceController
      * déclaré : un pack qui ne vise rien n'a pas de sens.
      *
      * @param list<string> $compteurs les compteurs déclarés par le projet
-     * @return list<array{code: string, meter: string, quantity: int, unit_price_minor: int, label: string}>
+     * @return list<array{code: string, meter: string, quantity: int, price_minor: int, label: string}>
      */
-    private function packs(mixed $rows, array $compteurs): array
+    private function packs(mixed $rows, array $compteurs, string $currency): array
     {
         $packs = [];
 
@@ -440,7 +447,7 @@ final class ProjectCommerceController
             $code = $this->text($row['code'] ?? null);
             $meter = $this->text($row['meter'] ?? null);
             $quantity = $this->text($row['quantity'] ?? null);
-            $prix = $this->text($row['unit_price_minor'] ?? null);
+            $prix = $this->text($row['pack_price_minor'] ?? null);
             $label = $this->text($row['label'] ?? null);
 
             // Un bloc entièrement vide est un bloc vide : il est ignoré.
@@ -464,8 +471,20 @@ final class ProjectCommerceController
                 throw new InvalidBillingSettings('La quantité d\'un pack est un entier au moins égal à 1.');
             }
 
-            if (preg_match('/^\d{1,12}$/', $prix) !== 1) {
+            if (preg_match('/^\d{1,12}$/', $prix) !== 1 || (int) $prix < 1) {
                 throw new InvalidBillingSettings('Le prix d\'un pack est un entier positif, en unités mineures de la devise du projet.');
+            }
+
+            // ADR-0135 §2 — le prix du pack doit se diviser exactement
+            // par la quantité : le prix d'une unité est déduit, et il
+            // doit être un entier (G5).
+            if ((int) $prix % (int) $quantity !== 0) {
+                throw new InvalidBillingSettings(sprintf(
+                    'Le prix du pack (%s %s) doit être divisible par la quantité (%s) : sinon le prix d\'une unité ne serait pas un nombre entier.',
+                    number_format((int) $prix, 0, ',', ' '),
+                    $currency,
+                    number_format((int) $quantity, 0, ',', ' '),
+                ));
             }
 
             if ($label === '' || mb_strlen($label) > 120) {
@@ -476,7 +495,7 @@ final class ProjectCommerceController
                 'code' => $code,
                 'meter' => $meter,
                 'quantity' => (int) $quantity,
-                'unit_price_minor' => (int) $prix,
+                'price_minor' => (int) $prix,
                 'label' => $label,
             ];
         }

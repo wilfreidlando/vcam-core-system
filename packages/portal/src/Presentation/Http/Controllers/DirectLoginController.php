@@ -117,21 +117,40 @@ final class DirectLoginController
             'projectId' => $projectId,
             'branding' => $this->sessions->brandingOf($projectId),
             'themeProject' => $projectId,
+            // ADR-0134 §3 — the theme chooser of a visitor who has no
+            // session yet sends them back to the page they are on: the
+            // login of the project they came for.
+            'themeReturn' => '/portal/'.$projectId.'/login',
         ], $status);
     }
 
     private function notFound(): Response
     {
-        return response()->view('portal::error', ['title' => 'Introuvable', 'message' => 'Cette page n\'existe pas.'], 404);
+        return response()->view('portal::error', [
+            'title' => 'Introuvable',
+            'message' => 'Cette page n\'existe pas.',
+            // The answer must not echo the project it was asked about: the
+            // page given for a project of another tenant and the one given
+            // for a project that never existed have to be identical (G-15).
+            'themeReturn' => '/portal',
+        ], 404);
     }
 
     private function tooMany(): Response
     {
-        return response()->view('portal::error', ['title' => 'Trop de demandes', 'message' => 'Vous avez fait trop de tentatives. Patientez un peu avant de recommencer.'], 429);
+        return response()->view('portal::error', [
+            'title' => 'Trop de demandes',
+            'message' => 'Vous avez fait trop de tentatives. Patientez un peu avant de recommencer.',
+            'themeReturn' => '/portal',
+        ], 429);
     }
 
     private function unavailable(): Response
     {
-        return response()->view('portal::error', ['title' => 'Service indisponible', 'message' => 'La connexion par code est momentanément indisponible. Réessayez dans quelques minutes.'], 503);
+        return response()->view('portal::error', [
+            'title' => 'Service indisponible',
+            'message' => 'La connexion par code est momentanément indisponible. Réessayez dans quelques minutes.',
+            'themeReturn' => '/portal',
+        ], 503);
     }
 }
