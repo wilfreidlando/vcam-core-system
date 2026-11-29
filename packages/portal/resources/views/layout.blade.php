@@ -19,17 +19,20 @@
 @isset($principal)
     <a class="skip" href="#main">Aller au contenu</a>
 
-    {{-- The mobile drawer is a checkbox: the portal ships no script. --}}
-    <input type="checkbox" id="nav-toggle" class="nav-toggle" role="switch" aria-label="Menu de navigation" aria-controls="sidebar">
-
+    {{-- The mobile drawer is a checkbox: the portal ships no script. The
+         switch lives INSIDE the banner, so that every piece of content
+         belongs to a landmark (axe-core, rule `region`). --}}
     <header class="mobilebar">
+        <input type="checkbox" id="nav-toggle" class="nav-toggle" role="switch" aria-label="Menu de navigation" aria-controls="sidebar">
         <label for="nav-toggle" class="iconbtn" title="Menu">@include('portal::partials.icon', ['name' => 'menu'])<span class="sr-only">Menu</span></label>
         <span class="brand__name" title="{{ $principal->branding->displayName }}">{{ $principal->branding->displayName }}</span>
     </header>
 
     <label for="nav-toggle" class="scrim" aria-hidden="true"></label>
 
-    <div class="sidebar" id="sidebar">
+    {{-- The menu is a complementary landmark: everything it holds (the
+         brand, the navigation, the theme, the session) belongs to it. --}}
+    <aside class="sidebar" id="sidebar" aria-label="Menu">
         <a class="brand" href="/portal">
             @if ($principal->branding->logoUrl)
                 <img class="brand__logo" src="{{ $principal->branding->logoUrl }}" alt="">
@@ -99,7 +102,7 @@
                 <button type="submit" class="iconbtn" title="Se déconnecter" aria-label="Se déconnecter">@include('portal::partials.icon', ['name' => 'logout'])</button>
             </form>
         </footer>
-    </div>
+    </aside>
 @endisset
 
     <div class="main">

@@ -53,6 +53,12 @@ final readonly class SimulatePaymentController
         return new JsonResponse([
             'id' => $view->id,
             'status' => $view->status,
+            // ADR-0066 — a simulated payment has no provider to ask: the
+            // reconciliation is a no-op on it. Saying so here saves the
+            // "simulate, then reconcile, then look for a final status"
+            // detour, which cannot succeed.
+            'simulated' => true,
+            'note' => 'Simulated payment: it is not reconciled — its status is the one you just set, and the Core settles the invoice on it.',
         ]);
     }
 }

@@ -9969,6 +9969,12 @@
                                                 "created_at"
                                             ]
                                         },
+                                        "payment_id": {
+                                            "type": "string"
+                                        },
+                                        "attempt_id": {
+                                            "type": "string"
+                                        },
                                         "requires_action": {
                                             "type": "boolean"
                                         },
@@ -9983,13 +9989,26 @@
                                                 "string",
                                                 "null"
                                             ]
+                                        },
+                                        "simulated": {
+                                            "type": "boolean"
+                                        },
+                                        "note": {
+                                            "type": [
+                                                "string",
+                                                "null"
+                                            ]
                                         }
                                     },
                                     "required": [
                                         "payment",
+                                        "payment_id",
+                                        "attempt_id",
                                         "requires_action",
                                         "payment_url",
-                                        "action_hint"
+                                        "action_hint",
+                                        "simulated",
+                                        "note"
                                     ]
                                 }
                             }
@@ -12575,6 +12594,15 @@
                                                 {}
                                             ]
                                         },
+                                        "simulated": {
+                                            "anyOf": [
+                                                {
+                                                    "type": "boolean",
+                                                    "description": "ADR-0066 \u2014 a simulated payment is never reconciled: the\ncaller must know it is looking at a test, not at money."
+                                                },
+                                                {}
+                                            ]
+                                        },
                                         "amount": {
                                             "anyOf": [
                                                 {
@@ -12615,6 +12643,7 @@
                                         "id",
                                         "status",
                                         "is_final",
+                                        "simulated",
                                         "amount",
                                         "currency",
                                         "channel",
@@ -13087,6 +13116,9 @@
                                                     "is_final": {
                                                         "type": "boolean"
                                                     },
+                                                    "simulated": {
+                                                        "type": "boolean"
+                                                    },
                                                     "amount": {
                                                         "type": "integer"
                                                     },
@@ -13122,6 +13154,7 @@
                                                     "id",
                                                     "status",
                                                     "is_final",
+                                                    "simulated",
                                                     "amount",
                                                     "currency",
                                                     "channel",
@@ -13338,6 +13371,15 @@
                                                 {}
                                             ]
                                         },
+                                        "simulated": {
+                                            "anyOf": [
+                                                {
+                                                    "type": "boolean",
+                                                    "description": "ADR-0066 \u2014 a simulated payment is never reconciled: the\ncaller must know it is looking at a test, not at money."
+                                                },
+                                                {}
+                                            ]
+                                        },
                                         "amount": {
                                             "anyOf": [
                                                 {
@@ -13378,6 +13420,7 @@
                                         "id",
                                         "status",
                                         "is_final",
+                                        "simulated",
                                         "amount",
                                         "currency",
                                         "channel",
@@ -13809,6 +13852,15 @@
                                                 {}
                                             ]
                                         },
+                                        "simulated": {
+                                            "anyOf": [
+                                                {
+                                                    "type": "boolean",
+                                                    "description": "ADR-0066 \u2014 a simulated payment is never reconciled: the\ncaller must know it is looking at a test, not at money."
+                                                },
+                                                {}
+                                            ]
+                                        },
                                         "amount": {
                                             "anyOf": [
                                                 {
@@ -13849,6 +13901,7 @@
                                         "id",
                                         "status",
                                         "is_final",
+                                        "simulated",
                                         "amount",
                                         "currency",
                                         "channel",
@@ -14269,11 +14322,21 @@
                                         },
                                         "status": {
                                             "type": "string"
+                                        },
+                                        "simulated": {
+                                            "type": "boolean",
+                                            "description": "ADR-0066 \u2014 a simulated payment has no provider to ask: the\nreconciliation is a no-op on it. Saying so here saves the\n\"simulate, then reconcile, then look for a final status\"\ndetour, which cannot succeed."
+                                        },
+                                        "note": {
+                                            "type": "string",
+                                            "const": "Simulated payment: it is not reconciled \u2014 its status is the one you just set, and the Core settles the invoice on it."
                                         }
                                     },
                                     "required": [
                                         "id",
-                                        "status"
+                                        "status",
+                                        "simulated",
+                                        "note"
                                     ]
                                 }
                             }
@@ -14550,6 +14613,9 @@
                                         "is_final": {
                                             "type": "boolean"
                                         },
+                                        "simulated": {
+                                            "type": "boolean"
+                                        },
                                         "amount": {
                                             "type": "integer"
                                         },
@@ -14585,6 +14651,7 @@
                                         "id",
                                         "status",
                                         "is_final",
+                                        "simulated",
                                         "amount",
                                         "currency",
                                         "channel",

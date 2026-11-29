@@ -13,9 +13,11 @@ declare(strict_types=1);
 
 use Core\Portal\Application\Support\PortalPalette;
 use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Foundation\Application;
 
 require __DIR__.'/../../vendor/autoload.php';
 
+/** @var Application $app */
 $app = require_once __DIR__.'/../../bootstrap/app.php';
 $app->make(Kernel::class)->bootstrap();
 
@@ -106,6 +108,9 @@ $plans = new class
 
     public ?string $changeableSubscriptionId = 'sub-1';
 
+    /** ADR-0137 §5 — the change **now** is not offered here. */
+    public ?string $immediateSubscriptionId = null;
+
     /** @var list<object> */
     public array $options;
 
@@ -134,6 +139,11 @@ $plans = new class
     {
         return true;
     }
+
+    public function canChangeNow(): bool
+    {
+        return false;
+    }
 };
 
 $pages = [
@@ -146,8 +156,16 @@ $pages = [
 $css = (string) file_get_contents(__DIR__.'/../../public/assets/portal/portal.css');
 $palette = PortalPalette::css('#1d4ed8');
 
+/**
+ * @param array<string, mixed> $data
+ */
 $render = static function (string $view, array $data) use ($principal, $css, $palette): string {
-    $html = view('portal::'.$view, $data + ['principal' => $principal, 'csrf' => 'preview-token'])->render();
+    /** @var array<string, mixed> $payload */
+    $payload = $data + ['principal' => $principal, 'csrf' => 'preview-token'];
+
+    // The view name is built at runtime: PHPStan cannot resolve it to a
+    // `view-string` (the repo's own pattern — tests/Feature/Portal).
+    $html = view('portal::'.$view, $payload)->render(); // @phpstan-ignore argument.type
 
     // The two stylesheets are inlined: the preview is one file, offline.
     $html = str_replace(

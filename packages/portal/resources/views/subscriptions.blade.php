@@ -15,7 +15,13 @@
 </header>
 
 @forelse ($subscriptions as $sub)
-    @php [$label, $tone] = F::subscriptionState($sub->status, $sub->currentPeriodId ?? null); @endphp
+    @php
+        [$label, $tone] = F::subscriptionState($sub->status, $sub->currentPeriodId ?? null);
+        // ADR-0137 §2 — the bill of this contract, when it has one: a
+        // contract signed outside the portal (console, API, session
+        // serveur à serveur) comes with its invoice already issued.
+        $facture = $factures[$sub->id] ?? null;
+    @endphp
     <section class="card" aria-labelledby="sub-{{ $loop->index }}-title">
         <div class="card__head">
             <h2 id="sub-{{ $loop->index }}-title" class="card__title">{{ ucfirst($sub->planCode) }}</h2>
@@ -33,7 +39,11 @@
         </dl>
 
         @if ($sub->status === 'incomplete' && ($sub->currentPeriodId ?? null) === null)
-            <p class="note">Votre commande est enregistrée, mais aucune facture n'a encore été émise : rien ne vous est demandé tant que vous ne la demandez pas. Votre abonnement commence le jour où vous payez.</p>
+            @if ($facture)
+                <p class="note">Votre facture {{ $facture->number ?? '' }} est prête. Votre abonnement commence le jour où vous la payez — pas avant.</p>
+            @else
+                <p class="note">Votre commande est enregistrée, mais aucune facture n'a encore été émise : rien ne vous est demandé tant que vous ne la demandez pas. Votre abonnement commence le jour où vous payez.</p>
+            @endif
         @endif
 
         @if ($sub->pendingPlanVersionId)
@@ -64,17 +74,25 @@
             <div class="row">
                 <div class="row__main">
                     <strong>Payer mon abonnement</strong>
-                    <span class="muted small">La facture est émise à votre demande, et votre abonnement commence le jour où vous la payez — pas avant.</span>
+                    @if ($facture)
+                        <span class="muted small">Votre facture est prête : votre abonnement commence le jour où vous la payez — pas avant.</span>
+                    @else
+                        <span class="muted small">La facture est émise à votre demande, et votre abonnement commence le jour où vous la payez — pas avant.</span>
+                    @endif
                 </div>
-                @unless ($readOnly)
-                    <form method="post" action="/portal/subscriptions/{{ $sub->id }}/invoice" class="inline">
-                        <input type="hidden" name="_csrf" value="{{ $csrf }}">
-                        <button type="submit" class="button button--sm">Recevoir la facture</button>
-                    </form>
-                @endunless
+                @if ($facture)
+                    <a class="button button--sm" href="/portal/invoices/{{ $facture->id }}">Voir la facture</a>
+                @else
+                    @unless ($readOnly)
+                        <form method="post" action="/portal/subscriptions/{{ $sub->id }}/invoice" class="inline">
+                            <input type="hidden" name="_csrf" value="{{ $csrf }}">
+                            <button type="submit" class="button button--sm">Recevoir la facture</button>
+                        </form>
+                    @endunless
+                @endif
             </div>
 
-            @unless ($readOnly)
+            @unless ($readOnly || $facture)
                 <div class="row">
                     <div class="row__main">
                         <strong>Annuler ma commande</strong>

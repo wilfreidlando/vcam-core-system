@@ -137,6 +137,7 @@ final readonly class PayInvoiceUseCase implements PayInvoice
                 requiresAction: $payment->requiresAction,
                 paymentUrl: $payment->paymentUrl,
                 actionHint: $payment->actionHint,
+                simulated: $payment->simulated,
             );
         });
     }

@@ -48,7 +48,10 @@
   --surface-2: #fafbfc;
   --ink: #0b1220;
   --ink-2: #556074;
-  --ink-3: #7b8598;
+  /* The third ink is the &quot;quiet&quot; one: the small uppercase labels. It still
+     has to hold 4.5:1 on the light surfaces (WCAG 2.2 AA, 1.4.3) — the
+     previous value (3.7:1) failed the axe-core audit. */
+  --ink-3: #5f6b80;
   --line: #e3e7ee;
   --line-2: #eef1f5;
 
@@ -89,7 +92,7 @@
     --surface-2: #0d1420;
     --ink: #e8edf6;
     --ink-2: #9aa6b9;
-    --ink-3: #6b7688;
+    --ink-3: #8b95a8;
     --line: #222c3d;
     --line-2: #1a2333;
     --ok: #5cd18b;
@@ -116,7 +119,7 @@ html[data-theme=&quot;dark&quot;] {
   --surface-2: #0d1420;
   --ink: #e8edf6;
   --ink-2: #9aa6b9;
-  --ink-3: #6b7688;
+  --ink-3: #8b95a8;
   --line: #222c3d;
   --line-2: #1a2333;
   --ok: #5cd18b;
@@ -187,9 +190,11 @@ p { margin: 0 0 0.75rem; }
 
 .sidebar { position: fixed; inset: 0 auto 0 0; z-index: 40; width: min(84vw, 280px); display: flex; flex-direction: column; gap: 0.875rem; padding: 16px 12px; background: var(--surface); border-right: 1px solid var(--line); transform: translateX(-102%); visibility: hidden; transition: transform 180ms ease, visibility 0s 180ms; overflow-y: auto; scroll-padding-top: 4rem; }
 .scrim { position: fixed; inset: 0; z-index: 30; background: rgb(11 18 32 / 0.45); opacity: 0; pointer-events: none; transition: opacity 180ms ease; }
-.nav-toggle:checked ~ .sidebar { transform: none; visibility: visible; transition-delay: 0s; box-shadow: var(--sh-lg); }
-.nav-toggle:checked ~ .scrim { opacity: 1; pointer-events: auto; }
-.nav-toggle:focus-visible ~ .mobilebar .iconbtn { outline: 3px solid var(--focus); outline-offset: 2px; }
+/* The switch lives inside the banner (a landmark): the drawer is therefore
+   driven from there — `:has()` replaces the sibling selector it used. */
+.mobilebar:has(.nav-toggle:checked) ~ .sidebar { transform: none; visibility: visible; transition-delay: 0s; box-shadow: var(--sh-lg); }
+.mobilebar:has(.nav-toggle:checked) ~ .scrim { opacity: 1; pointer-events: auto; }
+.nav-toggle:focus-visible ~ .iconbtn { outline: 3px solid var(--focus); outline-offset: 2px; }
 
 .brand { display: flex; align-items: center; gap: 9px; padding: 0 6px 4px; color: var(--ink); font-weight: 700; font-size: 15px; min-width: 0; }
 .brand:hover { text-decoration: none; }
@@ -263,6 +268,7 @@ body:not(.shell) .page { max-width: 560px; }
 /* ---- the band of figures ---- */
 .kpis { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); margin-bottom: 18px; overflow: hidden; }
 .kpi { padding: 14px 18px; }
+.kpi__pair { margin: 0; }
 .kpi + .kpi { border-left: 1px solid var(--line); }
 .kpi__label { font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--ink-3); font-weight: 650; margin: 0 0 5px; }
 .kpi__value { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
@@ -416,9 +422,8 @@ h1 .badge { font-size: 0.8125rem; margin-left: 0.5rem; }
     &lt;a class=&quot;skip&quot; href=&quot;#main&quot;&gt;Aller au contenu&lt;/a&gt;
 
     
-    &lt;input type=&quot;checkbox&quot; id=&quot;nav-toggle&quot; class=&quot;nav-toggle&quot; role=&quot;switch&quot; aria-label=&quot;Menu de navigation&quot; aria-controls=&quot;sidebar&quot;&gt;
-
     &lt;header class=&quot;mobilebar&quot;&gt;
+        &lt;input type=&quot;checkbox&quot; id=&quot;nav-toggle&quot; class=&quot;nav-toggle&quot; role=&quot;switch&quot; aria-label=&quot;Menu de navigation&quot; aria-controls=&quot;sidebar&quot;&gt;
         &lt;label for=&quot;nav-toggle&quot; class=&quot;iconbtn&quot; title=&quot;Menu&quot;&gt;&lt;svg class=&quot;icon&quot; viewBox=&quot;0 0 24 24&quot; width=&quot;20&quot; height=&quot;20&quot; fill=&quot;none&quot; stroke=&quot;currentColor&quot; stroke-width=&quot;1.8&quot; stroke-linecap=&quot;round&quot; stroke-linejoin=&quot;round&quot; aria-hidden=&quot;true&quot; focusable=&quot;false&quot;&gt;&lt;path d=&quot;M4 6h16M4 12h16M4 18h16&quot;/&gt;&lt;/svg&gt;
 &lt;span class=&quot;sr-only&quot;&gt;Menu&lt;/span&gt;&lt;/label&gt;
         &lt;span class=&quot;brand__name&quot; title=&quot;Auto-école du Centre&quot;&gt;Auto-école du Centre&lt;/span&gt;
@@ -426,7 +431,8 @@ h1 .badge { font-size: 0.8125rem; margin-left: 0.5rem; }
 
     &lt;label for=&quot;nav-toggle&quot; class=&quot;scrim&quot; aria-hidden=&quot;true&quot;&gt;&lt;/label&gt;
 
-    &lt;div class=&quot;sidebar&quot; id=&quot;sidebar&quot;&gt;
+    
+    &lt;aside class=&quot;sidebar&quot; id=&quot;sidebar&quot; aria-label=&quot;Menu&quot;&gt;
         &lt;a class=&quot;brand&quot; href=&quot;/portal&quot;&gt;
                             &lt;span class=&quot;brand__mark&quot; aria-hidden=&quot;true&quot;&gt;A&lt;/span&gt;
                         &lt;span class=&quot;brand__name&quot; title=&quot;Auto-école du Centre&quot;&gt;Auto-école du Centre&lt;/span&gt;
@@ -494,7 +500,7 @@ h1 .badge { font-size: 0.8125rem; margin-left: 0.5rem; }
 &lt;/button&gt;
             &lt;/form&gt;
         &lt;/footer&gt;
-    &lt;/div&gt;
+    &lt;/aside&gt;
 
     &lt;div class=&quot;main&quot;&gt;
         &lt;main class=&quot;page&quot; id=&quot;main&quot; tabindex=&quot;-1&quot;&gt;
@@ -521,25 +527,32 @@ h1 .badge { font-size: 0.8125rem; margin-left: 0.5rem; }
         &lt;a class=&quot;button banner__action&quot; href=&quot;/portal/invoices&quot;&gt;Voir les factures&lt;/a&gt;
     &lt;/section&gt;
 
-&lt;dl class=&quot;kpis&quot; aria-label=&quot;Résumé&quot;&gt;
+
+&lt;div class=&quot;kpis&quot; role=&quot;group&quot; aria-label=&quot;Résumé&quot;&gt;
     &lt;div class=&quot;kpi kpi--alert&quot;&gt;
-        &lt;dt class=&quot;kpi__label&quot;&gt;À régler&lt;/dt&gt;
-                                    &lt;dd class=&quot;kpi__value&quot;&gt;60 000 XAF&lt;/dd&gt;
-                        &lt;p class=&quot;kpi__hint&quot;&gt;Échéance le 12 déc. 2026&lt;/p&gt;
-            &lt;/div&gt;
-
-    &lt;div class=&quot;kpi&quot;&gt;
-        &lt;dt class=&quot;kpi__label&quot;&gt;Prochain renouvellement&lt;/dt&gt;
-        &lt;dd class=&quot;kpi__value&quot;&gt;12 déc. 2026&lt;/dd&gt;
-        &lt;p class=&quot;kpi__hint&quot;&gt;Dans 17 jours&lt;/p&gt;
+        &lt;dl class=&quot;kpi__pair&quot;&gt;
+            &lt;dt class=&quot;kpi__label&quot;&gt;À régler&lt;/dt&gt;
+                                                &lt;dd class=&quot;kpi__value&quot;&gt;60 000 XAF&lt;/dd&gt;
+                                    &lt;/dl&gt;
+        &lt;p class=&quot;kpi__hint&quot;&gt;if($home-&gt;nextDueAt)Échéance le 12 déc. 2026@else1 facture en attente &lt;/p&gt;
     &lt;/div&gt;
 
     &lt;div class=&quot;kpi&quot;&gt;
-        &lt;dt class=&quot;kpi__label&quot;&gt;Payé sur 12 mois&lt;/dt&gt;
-                    &lt;dd class=&quot;kpi__value&quot;&gt;720 000 XAF&lt;/dd&gt;
-                &lt;p class=&quot;kpi__hint&quot;&gt;Total de vos règlements&lt;/p&gt;
+        &lt;dl class=&quot;kpi__pair&quot;&gt;
+            &lt;dt class=&quot;kpi__label&quot;&gt;Prochain renouvellement&lt;/dt&gt;
+            &lt;dd class=&quot;kpi__value&quot;&gt;12 déc. 2026&lt;/dd&gt;
+        &lt;/dl&gt;
+        &lt;p class=&quot;kpi__hint&quot;&gt;Dans 12 jours&lt;/p&gt;
     &lt;/div&gt;
-&lt;/dl&gt;
+
+    &lt;div class=&quot;kpi&quot;&gt;
+        &lt;dl class=&quot;kpi__pair&quot;&gt;
+            &lt;dt class=&quot;kpi__label&quot;&gt;Payé sur 12 mois&lt;/dt&gt;
+                            &lt;dd class=&quot;kpi__value&quot;&gt;720 000 XAF&lt;/dd&gt;
+                    &lt;/dl&gt;
+        &lt;p class=&quot;kpi__hint&quot;&gt;Total de vos règlements&lt;/p&gt;
+    &lt;/div&gt;
+&lt;/div&gt;
 
     &lt;section class=&quot;card card--flush&quot; aria-labelledby=&quot;due-title&quot;&gt;
         &lt;div class=&quot;card__head&quot;&gt;
@@ -661,7 +674,10 @@ h1 .badge { font-size: 0.8125rem; margin-left: 0.5rem; }
   --surface-2: #fafbfc;
   --ink: #0b1220;
   --ink-2: #556074;
-  --ink-3: #7b8598;
+  /* The third ink is the &quot;quiet&quot; one: the small uppercase labels. It still
+     has to hold 4.5:1 on the light surfaces (WCAG 2.2 AA, 1.4.3) — the
+     previous value (3.7:1) failed the axe-core audit. */
+  --ink-3: #5f6b80;
   --line: #e3e7ee;
   --line-2: #eef1f5;
 
@@ -702,7 +718,7 @@ h1 .badge { font-size: 0.8125rem; margin-left: 0.5rem; }
     --surface-2: #0d1420;
     --ink: #e8edf6;
     --ink-2: #9aa6b9;
-    --ink-3: #6b7688;
+    --ink-3: #8b95a8;
     --line: #222c3d;
     --line-2: #1a2333;
     --ok: #5cd18b;
@@ -729,7 +745,7 @@ html[data-theme=&quot;dark&quot;] {
   --surface-2: #0d1420;
   --ink: #e8edf6;
   --ink-2: #9aa6b9;
-  --ink-3: #6b7688;
+  --ink-3: #8b95a8;
   --line: #222c3d;
   --line-2: #1a2333;
   --ok: #5cd18b;
@@ -800,9 +816,11 @@ p { margin: 0 0 0.75rem; }
 
 .sidebar { position: fixed; inset: 0 auto 0 0; z-index: 40; width: min(84vw, 280px); display: flex; flex-direction: column; gap: 0.875rem; padding: 16px 12px; background: var(--surface); border-right: 1px solid var(--line); transform: translateX(-102%); visibility: hidden; transition: transform 180ms ease, visibility 0s 180ms; overflow-y: auto; scroll-padding-top: 4rem; }
 .scrim { position: fixed; inset: 0; z-index: 30; background: rgb(11 18 32 / 0.45); opacity: 0; pointer-events: none; transition: opacity 180ms ease; }
-.nav-toggle:checked ~ .sidebar { transform: none; visibility: visible; transition-delay: 0s; box-shadow: var(--sh-lg); }
-.nav-toggle:checked ~ .scrim { opacity: 1; pointer-events: auto; }
-.nav-toggle:focus-visible ~ .mobilebar .iconbtn { outline: 3px solid var(--focus); outline-offset: 2px; }
+/* The switch lives inside the banner (a landmark): the drawer is therefore
+   driven from there — `:has()` replaces the sibling selector it used. */
+.mobilebar:has(.nav-toggle:checked) ~ .sidebar { transform: none; visibility: visible; transition-delay: 0s; box-shadow: var(--sh-lg); }
+.mobilebar:has(.nav-toggle:checked) ~ .scrim { opacity: 1; pointer-events: auto; }
+.nav-toggle:focus-visible ~ .iconbtn { outline: 3px solid var(--focus); outline-offset: 2px; }
 
 .brand { display: flex; align-items: center; gap: 9px; padding: 0 6px 4px; color: var(--ink); font-weight: 700; font-size: 15px; min-width: 0; }
 .brand:hover { text-decoration: none; }
@@ -876,6 +894,7 @@ body:not(.shell) .page { max-width: 560px; }
 /* ---- the band of figures ---- */
 .kpis { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); margin-bottom: 18px; overflow: hidden; }
 .kpi { padding: 14px 18px; }
+.kpi__pair { margin: 0; }
 .kpi + .kpi { border-left: 1px solid var(--line); }
 .kpi__label { font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--ink-3); font-weight: 650; margin: 0 0 5px; }
 .kpi__value { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
@@ -1029,9 +1048,8 @@ h1 .badge { font-size: 0.8125rem; margin-left: 0.5rem; }
     &lt;a class=&quot;skip&quot; href=&quot;#main&quot;&gt;Aller au contenu&lt;/a&gt;
 
     
-    &lt;input type=&quot;checkbox&quot; id=&quot;nav-toggle&quot; class=&quot;nav-toggle&quot; role=&quot;switch&quot; aria-label=&quot;Menu de navigation&quot; aria-controls=&quot;sidebar&quot;&gt;
-
     &lt;header class=&quot;mobilebar&quot;&gt;
+        &lt;input type=&quot;checkbox&quot; id=&quot;nav-toggle&quot; class=&quot;nav-toggle&quot; role=&quot;switch&quot; aria-label=&quot;Menu de navigation&quot; aria-controls=&quot;sidebar&quot;&gt;
         &lt;label for=&quot;nav-toggle&quot; class=&quot;iconbtn&quot; title=&quot;Menu&quot;&gt;&lt;svg class=&quot;icon&quot; viewBox=&quot;0 0 24 24&quot; width=&quot;20&quot; height=&quot;20&quot; fill=&quot;none&quot; stroke=&quot;currentColor&quot; stroke-width=&quot;1.8&quot; stroke-linecap=&quot;round&quot; stroke-linejoin=&quot;round&quot; aria-hidden=&quot;true&quot; focusable=&quot;false&quot;&gt;&lt;path d=&quot;M4 6h16M4 12h16M4 18h16&quot;/&gt;&lt;/svg&gt;
 &lt;span class=&quot;sr-only&quot;&gt;Menu&lt;/span&gt;&lt;/label&gt;
         &lt;span class=&quot;brand__name&quot; title=&quot;Auto-école du Centre&quot;&gt;Auto-école du Centre&lt;/span&gt;
@@ -1039,7 +1057,8 @@ h1 .badge { font-size: 0.8125rem; margin-left: 0.5rem; }
 
     &lt;label for=&quot;nav-toggle&quot; class=&quot;scrim&quot; aria-hidden=&quot;true&quot;&gt;&lt;/label&gt;
 
-    &lt;div class=&quot;sidebar&quot; id=&quot;sidebar&quot;&gt;
+    
+    &lt;aside class=&quot;sidebar&quot; id=&quot;sidebar&quot; aria-label=&quot;Menu&quot;&gt;
         &lt;a class=&quot;brand&quot; href=&quot;/portal&quot;&gt;
                             &lt;span class=&quot;brand__mark&quot; aria-hidden=&quot;true&quot;&gt;A&lt;/span&gt;
                         &lt;span class=&quot;brand__name&quot; title=&quot;Auto-école du Centre&quot;&gt;Auto-école du Centre&lt;/span&gt;
@@ -1107,7 +1126,7 @@ h1 .badge { font-size: 0.8125rem; margin-left: 0.5rem; }
 &lt;/button&gt;
             &lt;/form&gt;
         &lt;/footer&gt;
-    &lt;/div&gt;
+    &lt;/aside&gt;
 
     &lt;div class=&quot;main&quot;&gt;
         &lt;main class=&quot;page&quot; id=&quot;main&quot; tabindex=&quot;-1&quot;&gt;
@@ -1134,25 +1153,32 @@ h1 .badge { font-size: 0.8125rem; margin-left: 0.5rem; }
         &lt;a class=&quot;button banner__action&quot; href=&quot;/portal/invoices&quot;&gt;Voir les factures&lt;/a&gt;
     &lt;/section&gt;
 
-&lt;dl class=&quot;kpis&quot; aria-label=&quot;Résumé&quot;&gt;
+
+&lt;div class=&quot;kpis&quot; role=&quot;group&quot; aria-label=&quot;Résumé&quot;&gt;
     &lt;div class=&quot;kpi kpi--alert&quot;&gt;
-        &lt;dt class=&quot;kpi__label&quot;&gt;À régler&lt;/dt&gt;
-                                    &lt;dd class=&quot;kpi__value&quot;&gt;60 000 XAF&lt;/dd&gt;
-                        &lt;p class=&quot;kpi__hint&quot;&gt;Échéance le 12 déc. 2026&lt;/p&gt;
-            &lt;/div&gt;
-
-    &lt;div class=&quot;kpi&quot;&gt;
-        &lt;dt class=&quot;kpi__label&quot;&gt;Prochain renouvellement&lt;/dt&gt;
-        &lt;dd class=&quot;kpi__value&quot;&gt;12 déc. 2026&lt;/dd&gt;
-        &lt;p class=&quot;kpi__hint&quot;&gt;Dans 17 jours&lt;/p&gt;
+        &lt;dl class=&quot;kpi__pair&quot;&gt;
+            &lt;dt class=&quot;kpi__label&quot;&gt;À régler&lt;/dt&gt;
+                                                &lt;dd class=&quot;kpi__value&quot;&gt;60 000 XAF&lt;/dd&gt;
+                                    &lt;/dl&gt;
+        &lt;p class=&quot;kpi__hint&quot;&gt;if($home-&gt;nextDueAt)Échéance le 12 déc. 2026@else1 facture en attente &lt;/p&gt;
     &lt;/div&gt;
 
     &lt;div class=&quot;kpi&quot;&gt;
-        &lt;dt class=&quot;kpi__label&quot;&gt;Payé sur 12 mois&lt;/dt&gt;
-                    &lt;dd class=&quot;kpi__value&quot;&gt;720 000 XAF&lt;/dd&gt;
-                &lt;p class=&quot;kpi__hint&quot;&gt;Total de vos règlements&lt;/p&gt;
+        &lt;dl class=&quot;kpi__pair&quot;&gt;
+            &lt;dt class=&quot;kpi__label&quot;&gt;Prochain renouvellement&lt;/dt&gt;
+            &lt;dd class=&quot;kpi__value&quot;&gt;12 déc. 2026&lt;/dd&gt;
+        &lt;/dl&gt;
+        &lt;p class=&quot;kpi__hint&quot;&gt;Dans 12 jours&lt;/p&gt;
     &lt;/div&gt;
-&lt;/dl&gt;
+
+    &lt;div class=&quot;kpi&quot;&gt;
+        &lt;dl class=&quot;kpi__pair&quot;&gt;
+            &lt;dt class=&quot;kpi__label&quot;&gt;Payé sur 12 mois&lt;/dt&gt;
+                            &lt;dd class=&quot;kpi__value&quot;&gt;720 000 XAF&lt;/dd&gt;
+                    &lt;/dl&gt;
+        &lt;p class=&quot;kpi__hint&quot;&gt;Total de vos règlements&lt;/p&gt;
+    &lt;/div&gt;
+&lt;/div&gt;
 
     &lt;section class=&quot;card card--flush&quot; aria-labelledby=&quot;due-title&quot;&gt;
         &lt;div class=&quot;card__head&quot;&gt;
@@ -1274,7 +1300,10 @@ h1 .badge { font-size: 0.8125rem; margin-left: 0.5rem; }
   --surface-2: #fafbfc;
   --ink: #0b1220;
   --ink-2: #556074;
-  --ink-3: #7b8598;
+  /* The third ink is the &quot;quiet&quot; one: the small uppercase labels. It still
+     has to hold 4.5:1 on the light surfaces (WCAG 2.2 AA, 1.4.3) — the
+     previous value (3.7:1) failed the axe-core audit. */
+  --ink-3: #5f6b80;
   --line: #e3e7ee;
   --line-2: #eef1f5;
 
@@ -1315,7 +1344,7 @@ h1 .badge { font-size: 0.8125rem; margin-left: 0.5rem; }
     --surface-2: #0d1420;
     --ink: #e8edf6;
     --ink-2: #9aa6b9;
-    --ink-3: #6b7688;
+    --ink-3: #8b95a8;
     --line: #222c3d;
     --line-2: #1a2333;
     --ok: #5cd18b;
@@ -1342,7 +1371,7 @@ html[data-theme=&quot;dark&quot;] {
   --surface-2: #0d1420;
   --ink: #e8edf6;
   --ink-2: #9aa6b9;
-  --ink-3: #6b7688;
+  --ink-3: #8b95a8;
   --line: #222c3d;
   --line-2: #1a2333;
   --ok: #5cd18b;
@@ -1413,9 +1442,11 @@ p { margin: 0 0 0.75rem; }
 
 .sidebar { position: fixed; inset: 0 auto 0 0; z-index: 40; width: min(84vw, 280px); display: flex; flex-direction: column; gap: 0.875rem; padding: 16px 12px; background: var(--surface); border-right: 1px solid var(--line); transform: translateX(-102%); visibility: hidden; transition: transform 180ms ease, visibility 0s 180ms; overflow-y: auto; scroll-padding-top: 4rem; }
 .scrim { position: fixed; inset: 0; z-index: 30; background: rgb(11 18 32 / 0.45); opacity: 0; pointer-events: none; transition: opacity 180ms ease; }
-.nav-toggle:checked ~ .sidebar { transform: none; visibility: visible; transition-delay: 0s; box-shadow: var(--sh-lg); }
-.nav-toggle:checked ~ .scrim { opacity: 1; pointer-events: auto; }
-.nav-toggle:focus-visible ~ .mobilebar .iconbtn { outline: 3px solid var(--focus); outline-offset: 2px; }
+/* The switch lives inside the banner (a landmark): the drawer is therefore
+   driven from there — `:has()` replaces the sibling selector it used. */
+.mobilebar:has(.nav-toggle:checked) ~ .sidebar { transform: none; visibility: visible; transition-delay: 0s; box-shadow: var(--sh-lg); }
+.mobilebar:has(.nav-toggle:checked) ~ .scrim { opacity: 1; pointer-events: auto; }
+.nav-toggle:focus-visible ~ .iconbtn { outline: 3px solid var(--focus); outline-offset: 2px; }
 
 .brand { display: flex; align-items: center; gap: 9px; padding: 0 6px 4px; color: var(--ink); font-weight: 700; font-size: 15px; min-width: 0; }
 .brand:hover { text-decoration: none; }
@@ -1489,6 +1520,7 @@ body:not(.shell) .page { max-width: 560px; }
 /* ---- the band of figures ---- */
 .kpis { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); margin-bottom: 18px; overflow: hidden; }
 .kpi { padding: 14px 18px; }
+.kpi__pair { margin: 0; }
 .kpi + .kpi { border-left: 1px solid var(--line); }
 .kpi__label { font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--ink-3); font-weight: 650; margin: 0 0 5px; }
 .kpi__value { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
@@ -1642,9 +1674,8 @@ h1 .badge { font-size: 0.8125rem; margin-left: 0.5rem; }
     &lt;a class=&quot;skip&quot; href=&quot;#main&quot;&gt;Aller au contenu&lt;/a&gt;
 
     
-    &lt;input type=&quot;checkbox&quot; id=&quot;nav-toggle&quot; class=&quot;nav-toggle&quot; role=&quot;switch&quot; aria-label=&quot;Menu de navigation&quot; aria-controls=&quot;sidebar&quot;&gt;
-
     &lt;header class=&quot;mobilebar&quot;&gt;
+        &lt;input type=&quot;checkbox&quot; id=&quot;nav-toggle&quot; class=&quot;nav-toggle&quot; role=&quot;switch&quot; aria-label=&quot;Menu de navigation&quot; aria-controls=&quot;sidebar&quot;&gt;
         &lt;label for=&quot;nav-toggle&quot; class=&quot;iconbtn&quot; title=&quot;Menu&quot;&gt;&lt;svg class=&quot;icon&quot; viewBox=&quot;0 0 24 24&quot; width=&quot;20&quot; height=&quot;20&quot; fill=&quot;none&quot; stroke=&quot;currentColor&quot; stroke-width=&quot;1.8&quot; stroke-linecap=&quot;round&quot; stroke-linejoin=&quot;round&quot; aria-hidden=&quot;true&quot; focusable=&quot;false&quot;&gt;&lt;path d=&quot;M4 6h16M4 12h16M4 18h16&quot;/&gt;&lt;/svg&gt;
 &lt;span class=&quot;sr-only&quot;&gt;Menu&lt;/span&gt;&lt;/label&gt;
         &lt;span class=&quot;brand__name&quot; title=&quot;Auto-école du Centre&quot;&gt;Auto-école du Centre&lt;/span&gt;
@@ -1652,7 +1683,8 @@ h1 .badge { font-size: 0.8125rem; margin-left: 0.5rem; }
 
     &lt;label for=&quot;nav-toggle&quot; class=&quot;scrim&quot; aria-hidden=&quot;true&quot;&gt;&lt;/label&gt;
 
-    &lt;div class=&quot;sidebar&quot; id=&quot;sidebar&quot;&gt;
+    
+    &lt;aside class=&quot;sidebar&quot; id=&quot;sidebar&quot; aria-label=&quot;Menu&quot;&gt;
         &lt;a class=&quot;brand&quot; href=&quot;/portal&quot;&gt;
                             &lt;span class=&quot;brand__mark&quot; aria-hidden=&quot;true&quot;&gt;A&lt;/span&gt;
                         &lt;span class=&quot;brand__name&quot; title=&quot;Auto-école du Centre&quot;&gt;Auto-école du Centre&lt;/span&gt;
@@ -1720,7 +1752,7 @@ h1 .badge { font-size: 0.8125rem; margin-left: 0.5rem; }
 &lt;/button&gt;
             &lt;/form&gt;
         &lt;/footer&gt;
-    &lt;/div&gt;
+    &lt;/aside&gt;
 
     &lt;div class=&quot;main&quot;&gt;
         &lt;main class=&quot;page&quot; id=&quot;main&quot; tabindex=&quot;-1&quot;&gt;
@@ -1744,6 +1776,7 @@ h1 .badge { font-size: 0.8125rem; margin-left: 0.5rem; }
         &lt;/dl&gt;
 
         
+        
             &lt;/section&gt;
 
     
@@ -1752,10 +1785,12 @@ h1 .badge { font-size: 0.8125rem; margin-left: 0.5rem; }
             &lt;h2 id=&quot;actions-0-title&quot; class=&quot;card__title&quot;&gt;Que voulez-vous faire ?&lt;/h2&gt;
         &lt;/div&gt;
 
+        
+        
                     &lt;div class=&quot;row&quot;&gt;
                 &lt;div class=&quot;row__main&quot;&gt;
                     &lt;strong&gt;Changer d&#039;offre&lt;/strong&gt;
-                    &lt;span class=&quot;muted small&quot;&gt;Le tarif choisi s&#039;applique à la fin de la période en cours ; vous gardez le vôtre jusque-là.&lt;/span&gt;
+                    &lt;span class=&quot;muted small&quot;&gt;Le tarif choisi s&#039;applique à la fin de la période en cours — ou dès maintenant, si vous le demandez sur la page des offres ; vous gardez le vôtre jusque-là.&lt;/span&gt;
                 &lt;/div&gt;
                 &lt;a class=&quot;button button--sm button--ghost&quot; href=&quot;/portal/plans&quot;&gt;Voir les offres&lt;/a&gt;
             &lt;/div&gt;
@@ -1811,7 +1846,10 @@ h1 .badge { font-size: 0.8125rem; margin-left: 0.5rem; }
   --surface-2: #fafbfc;
   --ink: #0b1220;
   --ink-2: #556074;
-  --ink-3: #7b8598;
+  /* The third ink is the &quot;quiet&quot; one: the small uppercase labels. It still
+     has to hold 4.5:1 on the light surfaces (WCAG 2.2 AA, 1.4.3) — the
+     previous value (3.7:1) failed the axe-core audit. */
+  --ink-3: #5f6b80;
   --line: #e3e7ee;
   --line-2: #eef1f5;
 
@@ -1852,7 +1890,7 @@ h1 .badge { font-size: 0.8125rem; margin-left: 0.5rem; }
     --surface-2: #0d1420;
     --ink: #e8edf6;
     --ink-2: #9aa6b9;
-    --ink-3: #6b7688;
+    --ink-3: #8b95a8;
     --line: #222c3d;
     --line-2: #1a2333;
     --ok: #5cd18b;
@@ -1879,7 +1917,7 @@ html[data-theme=&quot;dark&quot;] {
   --surface-2: #0d1420;
   --ink: #e8edf6;
   --ink-2: #9aa6b9;
-  --ink-3: #6b7688;
+  --ink-3: #8b95a8;
   --line: #222c3d;
   --line-2: #1a2333;
   --ok: #5cd18b;
@@ -1950,9 +1988,11 @@ p { margin: 0 0 0.75rem; }
 
 .sidebar { position: fixed; inset: 0 auto 0 0; z-index: 40; width: min(84vw, 280px); display: flex; flex-direction: column; gap: 0.875rem; padding: 16px 12px; background: var(--surface); border-right: 1px solid var(--line); transform: translateX(-102%); visibility: hidden; transition: transform 180ms ease, visibility 0s 180ms; overflow-y: auto; scroll-padding-top: 4rem; }
 .scrim { position: fixed; inset: 0; z-index: 30; background: rgb(11 18 32 / 0.45); opacity: 0; pointer-events: none; transition: opacity 180ms ease; }
-.nav-toggle:checked ~ .sidebar { transform: none; visibility: visible; transition-delay: 0s; box-shadow: var(--sh-lg); }
-.nav-toggle:checked ~ .scrim { opacity: 1; pointer-events: auto; }
-.nav-toggle:focus-visible ~ .mobilebar .iconbtn { outline: 3px solid var(--focus); outline-offset: 2px; }
+/* The switch lives inside the banner (a landmark): the drawer is therefore
+   driven from there — `:has()` replaces the sibling selector it used. */
+.mobilebar:has(.nav-toggle:checked) ~ .sidebar { transform: none; visibility: visible; transition-delay: 0s; box-shadow: var(--sh-lg); }
+.mobilebar:has(.nav-toggle:checked) ~ .scrim { opacity: 1; pointer-events: auto; }
+.nav-toggle:focus-visible ~ .iconbtn { outline: 3px solid var(--focus); outline-offset: 2px; }
 
 .brand { display: flex; align-items: center; gap: 9px; padding: 0 6px 4px; color: var(--ink); font-weight: 700; font-size: 15px; min-width: 0; }
 .brand:hover { text-decoration: none; }
@@ -2026,6 +2066,7 @@ body:not(.shell) .page { max-width: 560px; }
 /* ---- the band of figures ---- */
 .kpis { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); margin-bottom: 18px; overflow: hidden; }
 .kpi { padding: 14px 18px; }
+.kpi__pair { margin: 0; }
 .kpi + .kpi { border-left: 1px solid var(--line); }
 .kpi__label { font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--ink-3); font-weight: 650; margin: 0 0 5px; }
 .kpi__value { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
@@ -2179,9 +2220,8 @@ h1 .badge { font-size: 0.8125rem; margin-left: 0.5rem; }
     &lt;a class=&quot;skip&quot; href=&quot;#main&quot;&gt;Aller au contenu&lt;/a&gt;
 
     
-    &lt;input type=&quot;checkbox&quot; id=&quot;nav-toggle&quot; class=&quot;nav-toggle&quot; role=&quot;switch&quot; aria-label=&quot;Menu de navigation&quot; aria-controls=&quot;sidebar&quot;&gt;
-
     &lt;header class=&quot;mobilebar&quot;&gt;
+        &lt;input type=&quot;checkbox&quot; id=&quot;nav-toggle&quot; class=&quot;nav-toggle&quot; role=&quot;switch&quot; aria-label=&quot;Menu de navigation&quot; aria-controls=&quot;sidebar&quot;&gt;
         &lt;label for=&quot;nav-toggle&quot; class=&quot;iconbtn&quot; title=&quot;Menu&quot;&gt;&lt;svg class=&quot;icon&quot; viewBox=&quot;0 0 24 24&quot; width=&quot;20&quot; height=&quot;20&quot; fill=&quot;none&quot; stroke=&quot;currentColor&quot; stroke-width=&quot;1.8&quot; stroke-linecap=&quot;round&quot; stroke-linejoin=&quot;round&quot; aria-hidden=&quot;true&quot; focusable=&quot;false&quot;&gt;&lt;path d=&quot;M4 6h16M4 12h16M4 18h16&quot;/&gt;&lt;/svg&gt;
 &lt;span class=&quot;sr-only&quot;&gt;Menu&lt;/span&gt;&lt;/label&gt;
         &lt;span class=&quot;brand__name&quot; title=&quot;Auto-école du Centre&quot;&gt;Auto-école du Centre&lt;/span&gt;
@@ -2189,7 +2229,8 @@ h1 .badge { font-size: 0.8125rem; margin-left: 0.5rem; }
 
     &lt;label for=&quot;nav-toggle&quot; class=&quot;scrim&quot; aria-hidden=&quot;true&quot;&gt;&lt;/label&gt;
 
-    &lt;div class=&quot;sidebar&quot; id=&quot;sidebar&quot;&gt;
+    
+    &lt;aside class=&quot;sidebar&quot; id=&quot;sidebar&quot; aria-label=&quot;Menu&quot;&gt;
         &lt;a class=&quot;brand&quot; href=&quot;/portal&quot;&gt;
                             &lt;span class=&quot;brand__mark&quot; aria-hidden=&quot;true&quot;&gt;A&lt;/span&gt;
                         &lt;span class=&quot;brand__name&quot; title=&quot;Auto-école du Centre&quot;&gt;Auto-école du Centre&lt;/span&gt;
@@ -2257,7 +2298,7 @@ h1 .badge { font-size: 0.8125rem; margin-left: 0.5rem; }
 &lt;/button&gt;
             &lt;/form&gt;
         &lt;/footer&gt;
-    &lt;/div&gt;
+    &lt;/aside&gt;
 
     &lt;div class=&quot;main&quot;&gt;
         &lt;main class=&quot;page&quot; id=&quot;main&quot; tabindex=&quot;-1&quot;&gt;
@@ -2281,6 +2322,7 @@ h1 .badge { font-size: 0.8125rem; margin-left: 0.5rem; }
         &lt;/dl&gt;
 
         
+        
             &lt;/section&gt;
 
     
@@ -2289,10 +2331,12 @@ h1 .badge { font-size: 0.8125rem; margin-left: 0.5rem; }
             &lt;h2 id=&quot;actions-0-title&quot; class=&quot;card__title&quot;&gt;Que voulez-vous faire ?&lt;/h2&gt;
         &lt;/div&gt;
 
+        
+        
                     &lt;div class=&quot;row&quot;&gt;
                 &lt;div class=&quot;row__main&quot;&gt;
                     &lt;strong&gt;Changer d&#039;offre&lt;/strong&gt;
-                    &lt;span class=&quot;muted small&quot;&gt;Le tarif choisi s&#039;applique à la fin de la période en cours ; vous gardez le vôtre jusque-là.&lt;/span&gt;
+                    &lt;span class=&quot;muted small&quot;&gt;Le tarif choisi s&#039;applique à la fin de la période en cours — ou dès maintenant, si vous le demandez sur la page des offres ; vous gardez le vôtre jusque-là.&lt;/span&gt;
                 &lt;/div&gt;
                 &lt;a class=&quot;button button--sm button--ghost&quot; href=&quot;/portal/plans&quot;&gt;Voir les offres&lt;/a&gt;
             &lt;/div&gt;
@@ -2348,7 +2392,10 @@ h1 .badge { font-size: 0.8125rem; margin-left: 0.5rem; }
   --surface-2: #fafbfc;
   --ink: #0b1220;
   --ink-2: #556074;
-  --ink-3: #7b8598;
+  /* The third ink is the &quot;quiet&quot; one: the small uppercase labels. It still
+     has to hold 4.5:1 on the light surfaces (WCAG 2.2 AA, 1.4.3) — the
+     previous value (3.7:1) failed the axe-core audit. */
+  --ink-3: #5f6b80;
   --line: #e3e7ee;
   --line-2: #eef1f5;
 
@@ -2389,7 +2436,7 @@ h1 .badge { font-size: 0.8125rem; margin-left: 0.5rem; }
     --surface-2: #0d1420;
     --ink: #e8edf6;
     --ink-2: #9aa6b9;
-    --ink-3: #6b7688;
+    --ink-3: #8b95a8;
     --line: #222c3d;
     --line-2: #1a2333;
     --ok: #5cd18b;
@@ -2416,7 +2463,7 @@ html[data-theme=&quot;dark&quot;] {
   --surface-2: #0d1420;
   --ink: #e8edf6;
   --ink-2: #9aa6b9;
-  --ink-3: #6b7688;
+  --ink-3: #8b95a8;
   --line: #222c3d;
   --line-2: #1a2333;
   --ok: #5cd18b;
@@ -2487,9 +2534,11 @@ p { margin: 0 0 0.75rem; }
 
 .sidebar { position: fixed; inset: 0 auto 0 0; z-index: 40; width: min(84vw, 280px); display: flex; flex-direction: column; gap: 0.875rem; padding: 16px 12px; background: var(--surface); border-right: 1px solid var(--line); transform: translateX(-102%); visibility: hidden; transition: transform 180ms ease, visibility 0s 180ms; overflow-y: auto; scroll-padding-top: 4rem; }
 .scrim { position: fixed; inset: 0; z-index: 30; background: rgb(11 18 32 / 0.45); opacity: 0; pointer-events: none; transition: opacity 180ms ease; }
-.nav-toggle:checked ~ .sidebar { transform: none; visibility: visible; transition-delay: 0s; box-shadow: var(--sh-lg); }
-.nav-toggle:checked ~ .scrim { opacity: 1; pointer-events: auto; }
-.nav-toggle:focus-visible ~ .mobilebar .iconbtn { outline: 3px solid var(--focus); outline-offset: 2px; }
+/* The switch lives inside the banner (a landmark): the drawer is therefore
+   driven from there — `:has()` replaces the sibling selector it used. */
+.mobilebar:has(.nav-toggle:checked) ~ .sidebar { transform: none; visibility: visible; transition-delay: 0s; box-shadow: var(--sh-lg); }
+.mobilebar:has(.nav-toggle:checked) ~ .scrim { opacity: 1; pointer-events: auto; }
+.nav-toggle:focus-visible ~ .iconbtn { outline: 3px solid var(--focus); outline-offset: 2px; }
 
 .brand { display: flex; align-items: center; gap: 9px; padding: 0 6px 4px; color: var(--ink); font-weight: 700; font-size: 15px; min-width: 0; }
 .brand:hover { text-decoration: none; }
@@ -2563,6 +2612,7 @@ body:not(.shell) .page { max-width: 560px; }
 /* ---- the band of figures ---- */
 .kpis { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); margin-bottom: 18px; overflow: hidden; }
 .kpi { padding: 14px 18px; }
+.kpi__pair { margin: 0; }
 .kpi + .kpi { border-left: 1px solid var(--line); }
 .kpi__label { font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--ink-3); font-weight: 650; margin: 0 0 5px; }
 .kpi__value { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
@@ -2716,9 +2766,8 @@ h1 .badge { font-size: 0.8125rem; margin-left: 0.5rem; }
     &lt;a class=&quot;skip&quot; href=&quot;#main&quot;&gt;Aller au contenu&lt;/a&gt;
 
     
-    &lt;input type=&quot;checkbox&quot; id=&quot;nav-toggle&quot; class=&quot;nav-toggle&quot; role=&quot;switch&quot; aria-label=&quot;Menu de navigation&quot; aria-controls=&quot;sidebar&quot;&gt;
-
     &lt;header class=&quot;mobilebar&quot;&gt;
+        &lt;input type=&quot;checkbox&quot; id=&quot;nav-toggle&quot; class=&quot;nav-toggle&quot; role=&quot;switch&quot; aria-label=&quot;Menu de navigation&quot; aria-controls=&quot;sidebar&quot;&gt;
         &lt;label for=&quot;nav-toggle&quot; class=&quot;iconbtn&quot; title=&quot;Menu&quot;&gt;&lt;svg class=&quot;icon&quot; viewBox=&quot;0 0 24 24&quot; width=&quot;20&quot; height=&quot;20&quot; fill=&quot;none&quot; stroke=&quot;currentColor&quot; stroke-width=&quot;1.8&quot; stroke-linecap=&quot;round&quot; stroke-linejoin=&quot;round&quot; aria-hidden=&quot;true&quot; focusable=&quot;false&quot;&gt;&lt;path d=&quot;M4 6h16M4 12h16M4 18h16&quot;/&gt;&lt;/svg&gt;
 &lt;span class=&quot;sr-only&quot;&gt;Menu&lt;/span&gt;&lt;/label&gt;
         &lt;span class=&quot;brand__name&quot; title=&quot;Auto-école du Centre&quot;&gt;Auto-école du Centre&lt;/span&gt;
@@ -2726,7 +2775,8 @@ h1 .badge { font-size: 0.8125rem; margin-left: 0.5rem; }
 
     &lt;label for=&quot;nav-toggle&quot; class=&quot;scrim&quot; aria-hidden=&quot;true&quot;&gt;&lt;/label&gt;
 
-    &lt;div class=&quot;sidebar&quot; id=&quot;sidebar&quot;&gt;
+    
+    &lt;aside class=&quot;sidebar&quot; id=&quot;sidebar&quot; aria-label=&quot;Menu&quot;&gt;
         &lt;a class=&quot;brand&quot; href=&quot;/portal&quot;&gt;
                             &lt;span class=&quot;brand__mark&quot; aria-hidden=&quot;true&quot;&gt;A&lt;/span&gt;
                         &lt;span class=&quot;brand__name&quot; title=&quot;Auto-école du Centre&quot;&gt;Auto-école du Centre&lt;/span&gt;
@@ -2794,7 +2844,7 @@ h1 .badge { font-size: 0.8125rem; margin-left: 0.5rem; }
 &lt;/button&gt;
             &lt;/form&gt;
         &lt;/footer&gt;
-    &lt;/div&gt;
+    &lt;/aside&gt;
 
     &lt;div class=&quot;main&quot;&gt;
         &lt;main class=&quot;page&quot; id=&quot;main&quot; tabindex=&quot;-1&quot;&gt;
@@ -2904,7 +2954,10 @@ h1 .badge { font-size: 0.8125rem; margin-left: 0.5rem; }
   --surface-2: #fafbfc;
   --ink: #0b1220;
   --ink-2: #556074;
-  --ink-3: #7b8598;
+  /* The third ink is the &quot;quiet&quot; one: the small uppercase labels. It still
+     has to hold 4.5:1 on the light surfaces (WCAG 2.2 AA, 1.4.3) — the
+     previous value (3.7:1) failed the axe-core audit. */
+  --ink-3: #5f6b80;
   --line: #e3e7ee;
   --line-2: #eef1f5;
 
@@ -2945,7 +2998,7 @@ h1 .badge { font-size: 0.8125rem; margin-left: 0.5rem; }
     --surface-2: #0d1420;
     --ink: #e8edf6;
     --ink-2: #9aa6b9;
-    --ink-3: #6b7688;
+    --ink-3: #8b95a8;
     --line: #222c3d;
     --line-2: #1a2333;
     --ok: #5cd18b;
@@ -2972,7 +3025,7 @@ html[data-theme=&quot;dark&quot;] {
   --surface-2: #0d1420;
   --ink: #e8edf6;
   --ink-2: #9aa6b9;
-  --ink-3: #6b7688;
+  --ink-3: #8b95a8;
   --line: #222c3d;
   --line-2: #1a2333;
   --ok: #5cd18b;
@@ -3043,9 +3096,11 @@ p { margin: 0 0 0.75rem; }
 
 .sidebar { position: fixed; inset: 0 auto 0 0; z-index: 40; width: min(84vw, 280px); display: flex; flex-direction: column; gap: 0.875rem; padding: 16px 12px; background: var(--surface); border-right: 1px solid var(--line); transform: translateX(-102%); visibility: hidden; transition: transform 180ms ease, visibility 0s 180ms; overflow-y: auto; scroll-padding-top: 4rem; }
 .scrim { position: fixed; inset: 0; z-index: 30; background: rgb(11 18 32 / 0.45); opacity: 0; pointer-events: none; transition: opacity 180ms ease; }
-.nav-toggle:checked ~ .sidebar { transform: none; visibility: visible; transition-delay: 0s; box-shadow: var(--sh-lg); }
-.nav-toggle:checked ~ .scrim { opacity: 1; pointer-events: auto; }
-.nav-toggle:focus-visible ~ .mobilebar .iconbtn { outline: 3px solid var(--focus); outline-offset: 2px; }
+/* The switch lives inside the banner (a landmark): the drawer is therefore
+   driven from there — `:has()` replaces the sibling selector it used. */
+.mobilebar:has(.nav-toggle:checked) ~ .sidebar { transform: none; visibility: visible; transition-delay: 0s; box-shadow: var(--sh-lg); }
+.mobilebar:has(.nav-toggle:checked) ~ .scrim { opacity: 1; pointer-events: auto; }
+.nav-toggle:focus-visible ~ .iconbtn { outline: 3px solid var(--focus); outline-offset: 2px; }
 
 .brand { display: flex; align-items: center; gap: 9px; padding: 0 6px 4px; color: var(--ink); font-weight: 700; font-size: 15px; min-width: 0; }
 .brand:hover { text-decoration: none; }
@@ -3119,6 +3174,7 @@ body:not(.shell) .page { max-width: 560px; }
 /* ---- the band of figures ---- */
 .kpis { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); margin-bottom: 18px; overflow: hidden; }
 .kpi { padding: 14px 18px; }
+.kpi__pair { margin: 0; }
 .kpi + .kpi { border-left: 1px solid var(--line); }
 .kpi__label { font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--ink-3); font-weight: 650; margin: 0 0 5px; }
 .kpi__value { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
@@ -3272,9 +3328,8 @@ h1 .badge { font-size: 0.8125rem; margin-left: 0.5rem; }
     &lt;a class=&quot;skip&quot; href=&quot;#main&quot;&gt;Aller au contenu&lt;/a&gt;
 
     
-    &lt;input type=&quot;checkbox&quot; id=&quot;nav-toggle&quot; class=&quot;nav-toggle&quot; role=&quot;switch&quot; aria-label=&quot;Menu de navigation&quot; aria-controls=&quot;sidebar&quot;&gt;
-
     &lt;header class=&quot;mobilebar&quot;&gt;
+        &lt;input type=&quot;checkbox&quot; id=&quot;nav-toggle&quot; class=&quot;nav-toggle&quot; role=&quot;switch&quot; aria-label=&quot;Menu de navigation&quot; aria-controls=&quot;sidebar&quot;&gt;
         &lt;label for=&quot;nav-toggle&quot; class=&quot;iconbtn&quot; title=&quot;Menu&quot;&gt;&lt;svg class=&quot;icon&quot; viewBox=&quot;0 0 24 24&quot; width=&quot;20&quot; height=&quot;20&quot; fill=&quot;none&quot; stroke=&quot;currentColor&quot; stroke-width=&quot;1.8&quot; stroke-linecap=&quot;round&quot; stroke-linejoin=&quot;round&quot; aria-hidden=&quot;true&quot; focusable=&quot;false&quot;&gt;&lt;path d=&quot;M4 6h16M4 12h16M4 18h16&quot;/&gt;&lt;/svg&gt;
 &lt;span class=&quot;sr-only&quot;&gt;Menu&lt;/span&gt;&lt;/label&gt;
         &lt;span class=&quot;brand__name&quot; title=&quot;Auto-école du Centre&quot;&gt;Auto-école du Centre&lt;/span&gt;
@@ -3282,7 +3337,8 @@ h1 .badge { font-size: 0.8125rem; margin-left: 0.5rem; }
 
     &lt;label for=&quot;nav-toggle&quot; class=&quot;scrim&quot; aria-hidden=&quot;true&quot;&gt;&lt;/label&gt;
 
-    &lt;div class=&quot;sidebar&quot; id=&quot;sidebar&quot;&gt;
+    
+    &lt;aside class=&quot;sidebar&quot; id=&quot;sidebar&quot; aria-label=&quot;Menu&quot;&gt;
         &lt;a class=&quot;brand&quot; href=&quot;/portal&quot;&gt;
                             &lt;span class=&quot;brand__mark&quot; aria-hidden=&quot;true&quot;&gt;A&lt;/span&gt;
                         &lt;span class=&quot;brand__name&quot; title=&quot;Auto-école du Centre&quot;&gt;Auto-école du Centre&lt;/span&gt;
@@ -3350,7 +3406,7 @@ h1 .badge { font-size: 0.8125rem; margin-left: 0.5rem; }
 &lt;/button&gt;
             &lt;/form&gt;
         &lt;/footer&gt;
-    &lt;/div&gt;
+    &lt;/aside&gt;
 
     &lt;div class=&quot;main&quot;&gt;
         &lt;main class=&quot;page&quot; id=&quot;main&quot; tabindex=&quot;-1&quot;&gt;
@@ -3460,7 +3516,10 @@ h1 .badge { font-size: 0.8125rem; margin-left: 0.5rem; }
   --surface-2: #fafbfc;
   --ink: #0b1220;
   --ink-2: #556074;
-  --ink-3: #7b8598;
+  /* The third ink is the &quot;quiet&quot; one: the small uppercase labels. It still
+     has to hold 4.5:1 on the light surfaces (WCAG 2.2 AA, 1.4.3) — the
+     previous value (3.7:1) failed the axe-core audit. */
+  --ink-3: #5f6b80;
   --line: #e3e7ee;
   --line-2: #eef1f5;
 
@@ -3501,7 +3560,7 @@ h1 .badge { font-size: 0.8125rem; margin-left: 0.5rem; }
     --surface-2: #0d1420;
     --ink: #e8edf6;
     --ink-2: #9aa6b9;
-    --ink-3: #6b7688;
+    --ink-3: #8b95a8;
     --line: #222c3d;
     --line-2: #1a2333;
     --ok: #5cd18b;
@@ -3528,7 +3587,7 @@ html[data-theme=&quot;dark&quot;] {
   --surface-2: #0d1420;
   --ink: #e8edf6;
   --ink-2: #9aa6b9;
-  --ink-3: #6b7688;
+  --ink-3: #8b95a8;
   --line: #222c3d;
   --line-2: #1a2333;
   --ok: #5cd18b;
@@ -3599,9 +3658,11 @@ p { margin: 0 0 0.75rem; }
 
 .sidebar { position: fixed; inset: 0 auto 0 0; z-index: 40; width: min(84vw, 280px); display: flex; flex-direction: column; gap: 0.875rem; padding: 16px 12px; background: var(--surface); border-right: 1px solid var(--line); transform: translateX(-102%); visibility: hidden; transition: transform 180ms ease, visibility 0s 180ms; overflow-y: auto; scroll-padding-top: 4rem; }
 .scrim { position: fixed; inset: 0; z-index: 30; background: rgb(11 18 32 / 0.45); opacity: 0; pointer-events: none; transition: opacity 180ms ease; }
-.nav-toggle:checked ~ .sidebar { transform: none; visibility: visible; transition-delay: 0s; box-shadow: var(--sh-lg); }
-.nav-toggle:checked ~ .scrim { opacity: 1; pointer-events: auto; }
-.nav-toggle:focus-visible ~ .mobilebar .iconbtn { outline: 3px solid var(--focus); outline-offset: 2px; }
+/* The switch lives inside the banner (a landmark): the drawer is therefore
+   driven from there — `:has()` replaces the sibling selector it used. */
+.mobilebar:has(.nav-toggle:checked) ~ .sidebar { transform: none; visibility: visible; transition-delay: 0s; box-shadow: var(--sh-lg); }
+.mobilebar:has(.nav-toggle:checked) ~ .scrim { opacity: 1; pointer-events: auto; }
+.nav-toggle:focus-visible ~ .iconbtn { outline: 3px solid var(--focus); outline-offset: 2px; }
 
 .brand { display: flex; align-items: center; gap: 9px; padding: 0 6px 4px; color: var(--ink); font-weight: 700; font-size: 15px; min-width: 0; }
 .brand:hover { text-decoration: none; }
@@ -3675,6 +3736,7 @@ body:not(.shell) .page { max-width: 560px; }
 /* ---- the band of figures ---- */
 .kpis { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); margin-bottom: 18px; overflow: hidden; }
 .kpi { padding: 14px 18px; }
+.kpi__pair { margin: 0; }
 .kpi + .kpi { border-left: 1px solid var(--line); }
 .kpi__label { font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--ink-3); font-weight: 650; margin: 0 0 5px; }
 .kpi__value { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
@@ -3828,9 +3890,8 @@ h1 .badge { font-size: 0.8125rem; margin-left: 0.5rem; }
     &lt;a class=&quot;skip&quot; href=&quot;#main&quot;&gt;Aller au contenu&lt;/a&gt;
 
     
-    &lt;input type=&quot;checkbox&quot; id=&quot;nav-toggle&quot; class=&quot;nav-toggle&quot; role=&quot;switch&quot; aria-label=&quot;Menu de navigation&quot; aria-controls=&quot;sidebar&quot;&gt;
-
     &lt;header class=&quot;mobilebar&quot;&gt;
+        &lt;input type=&quot;checkbox&quot; id=&quot;nav-toggle&quot; class=&quot;nav-toggle&quot; role=&quot;switch&quot; aria-label=&quot;Menu de navigation&quot; aria-controls=&quot;sidebar&quot;&gt;
         &lt;label for=&quot;nav-toggle&quot; class=&quot;iconbtn&quot; title=&quot;Menu&quot;&gt;&lt;svg class=&quot;icon&quot; viewBox=&quot;0 0 24 24&quot; width=&quot;20&quot; height=&quot;20&quot; fill=&quot;none&quot; stroke=&quot;currentColor&quot; stroke-width=&quot;1.8&quot; stroke-linecap=&quot;round&quot; stroke-linejoin=&quot;round&quot; aria-hidden=&quot;true&quot; focusable=&quot;false&quot;&gt;&lt;path d=&quot;M4 6h16M4 12h16M4 18h16&quot;/&gt;&lt;/svg&gt;
 &lt;span class=&quot;sr-only&quot;&gt;Menu&lt;/span&gt;&lt;/label&gt;
         &lt;span class=&quot;brand__name&quot; title=&quot;Auto-école du Centre&quot;&gt;Auto-école du Centre&lt;/span&gt;
@@ -3838,7 +3899,8 @@ h1 .badge { font-size: 0.8125rem; margin-left: 0.5rem; }
 
     &lt;label for=&quot;nav-toggle&quot; class=&quot;scrim&quot; aria-hidden=&quot;true&quot;&gt;&lt;/label&gt;
 
-    &lt;div class=&quot;sidebar&quot; id=&quot;sidebar&quot;&gt;
+    
+    &lt;aside class=&quot;sidebar&quot; id=&quot;sidebar&quot; aria-label=&quot;Menu&quot;&gt;
         &lt;a class=&quot;brand&quot; href=&quot;/portal&quot;&gt;
                             &lt;span class=&quot;brand__mark&quot; aria-hidden=&quot;true&quot;&gt;A&lt;/span&gt;
                         &lt;span class=&quot;brand__name&quot; title=&quot;Auto-école du Centre&quot;&gt;Auto-école du Centre&lt;/span&gt;
@@ -3906,7 +3968,7 @@ h1 .badge { font-size: 0.8125rem; margin-left: 0.5rem; }
 &lt;/button&gt;
             &lt;/form&gt;
         &lt;/footer&gt;
-    &lt;/div&gt;
+    &lt;/aside&gt;
 
     &lt;div class=&quot;main&quot;&gt;
         &lt;main class=&quot;page&quot; id=&quot;main&quot; tabindex=&quot;-1&quot;&gt;
@@ -3939,7 +4001,8 @@ h1 .badge { font-size: 0.8125rem; margin-left: 0.5rem; }
                         &lt;input type=&quot;hidden&quot; name=&quot;plan&quot; value=&quot;decouverte&quot;&gt;
                         &lt;button type=&quot;submit&quot; class=&quot;button button--block&quot; aria-describedby=&quot;plan-0-name&quot;&gt;Choisir cette offre&lt;/button&gt;
                     &lt;/form&gt;
-                            &lt;/article&gt;
+                    
+                                                &lt;/article&gt;
                     &lt;article class=&quot;tier is-current&quot;&gt;
                 &lt;span class=&quot;tier__flag&quot;&gt;Votre offre&lt;/span&gt;                &lt;h2 class=&quot;tier__name&quot; id=&quot;plan-1-name&quot;&gt;Pro&lt;/h2&gt;
                 
@@ -3974,7 +4037,8 @@ h1 .badge { font-size: 0.8125rem; margin-left: 0.5rem; }
                         &lt;input type=&quot;hidden&quot; name=&quot;plan&quot; value=&quot;fleet&quot;&gt;
                         &lt;button type=&quot;submit&quot; class=&quot;button button--block&quot; aria-describedby=&quot;plan-2-name&quot;&gt;Choisir cette offre&lt;/button&gt;
                     &lt;/form&gt;
-                            &lt;/article&gt;
+                    
+                                                &lt;/article&gt;
             &lt;/div&gt;
 
     &lt;p class=&quot;note&quot;&gt;Chaque offre indique son prix et &lt;strong&gt;ce qu&#039;elle compte&lt;/strong&gt;. Une limite d&#039;usage est un compteur
@@ -3982,6 +4046,7 @@ h1 .badge { font-size: 0.8125rem; margin-left: 0.5rem; }
         compté : la consommation est alors illimitée, et rien n&#039;est facturé au-delà du prix de l&#039;offre. Votre
         consommation se suit dans &lt;a href=&quot;/portal/usage&quot;&gt;Utilisation&lt;/a&gt;.&lt;/p&gt;
 
+    
     
                     &lt;/main&gt;
     &lt;/div&gt;
@@ -4018,7 +4083,10 @@ h1 .badge { font-size: 0.8125rem; margin-left: 0.5rem; }
   --surface-2: #fafbfc;
   --ink: #0b1220;
   --ink-2: #556074;
-  --ink-3: #7b8598;
+  /* The third ink is the &quot;quiet&quot; one: the small uppercase labels. It still
+     has to hold 4.5:1 on the light surfaces (WCAG 2.2 AA, 1.4.3) — the
+     previous value (3.7:1) failed the axe-core audit. */
+  --ink-3: #5f6b80;
   --line: #e3e7ee;
   --line-2: #eef1f5;
 
@@ -4059,7 +4127,7 @@ h1 .badge { font-size: 0.8125rem; margin-left: 0.5rem; }
     --surface-2: #0d1420;
     --ink: #e8edf6;
     --ink-2: #9aa6b9;
-    --ink-3: #6b7688;
+    --ink-3: #8b95a8;
     --line: #222c3d;
     --line-2: #1a2333;
     --ok: #5cd18b;
@@ -4086,7 +4154,7 @@ html[data-theme=&quot;dark&quot;] {
   --surface-2: #0d1420;
   --ink: #e8edf6;
   --ink-2: #9aa6b9;
-  --ink-3: #6b7688;
+  --ink-3: #8b95a8;
   --line: #222c3d;
   --line-2: #1a2333;
   --ok: #5cd18b;
@@ -4157,9 +4225,11 @@ p { margin: 0 0 0.75rem; }
 
 .sidebar { position: fixed; inset: 0 auto 0 0; z-index: 40; width: min(84vw, 280px); display: flex; flex-direction: column; gap: 0.875rem; padding: 16px 12px; background: var(--surface); border-right: 1px solid var(--line); transform: translateX(-102%); visibility: hidden; transition: transform 180ms ease, visibility 0s 180ms; overflow-y: auto; scroll-padding-top: 4rem; }
 .scrim { position: fixed; inset: 0; z-index: 30; background: rgb(11 18 32 / 0.45); opacity: 0; pointer-events: none; transition: opacity 180ms ease; }
-.nav-toggle:checked ~ .sidebar { transform: none; visibility: visible; transition-delay: 0s; box-shadow: var(--sh-lg); }
-.nav-toggle:checked ~ .scrim { opacity: 1; pointer-events: auto; }
-.nav-toggle:focus-visible ~ .mobilebar .iconbtn { outline: 3px solid var(--focus); outline-offset: 2px; }
+/* The switch lives inside the banner (a landmark): the drawer is therefore
+   driven from there — `:has()` replaces the sibling selector it used. */
+.mobilebar:has(.nav-toggle:checked) ~ .sidebar { transform: none; visibility: visible; transition-delay: 0s; box-shadow: var(--sh-lg); }
+.mobilebar:has(.nav-toggle:checked) ~ .scrim { opacity: 1; pointer-events: auto; }
+.nav-toggle:focus-visible ~ .iconbtn { outline: 3px solid var(--focus); outline-offset: 2px; }
 
 .brand { display: flex; align-items: center; gap: 9px; padding: 0 6px 4px; color: var(--ink); font-weight: 700; font-size: 15px; min-width: 0; }
 .brand:hover { text-decoration: none; }
@@ -4233,6 +4303,7 @@ body:not(.shell) .page { max-width: 560px; }
 /* ---- the band of figures ---- */
 .kpis { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); margin-bottom: 18px; overflow: hidden; }
 .kpi { padding: 14px 18px; }
+.kpi__pair { margin: 0; }
 .kpi + .kpi { border-left: 1px solid var(--line); }
 .kpi__label { font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--ink-3); font-weight: 650; margin: 0 0 5px; }
 .kpi__value { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
@@ -4386,9 +4457,8 @@ h1 .badge { font-size: 0.8125rem; margin-left: 0.5rem; }
     &lt;a class=&quot;skip&quot; href=&quot;#main&quot;&gt;Aller au contenu&lt;/a&gt;
 
     
-    &lt;input type=&quot;checkbox&quot; id=&quot;nav-toggle&quot; class=&quot;nav-toggle&quot; role=&quot;switch&quot; aria-label=&quot;Menu de navigation&quot; aria-controls=&quot;sidebar&quot;&gt;
-
     &lt;header class=&quot;mobilebar&quot;&gt;
+        &lt;input type=&quot;checkbox&quot; id=&quot;nav-toggle&quot; class=&quot;nav-toggle&quot; role=&quot;switch&quot; aria-label=&quot;Menu de navigation&quot; aria-controls=&quot;sidebar&quot;&gt;
         &lt;label for=&quot;nav-toggle&quot; class=&quot;iconbtn&quot; title=&quot;Menu&quot;&gt;&lt;svg class=&quot;icon&quot; viewBox=&quot;0 0 24 24&quot; width=&quot;20&quot; height=&quot;20&quot; fill=&quot;none&quot; stroke=&quot;currentColor&quot; stroke-width=&quot;1.8&quot; stroke-linecap=&quot;round&quot; stroke-linejoin=&quot;round&quot; aria-hidden=&quot;true&quot; focusable=&quot;false&quot;&gt;&lt;path d=&quot;M4 6h16M4 12h16M4 18h16&quot;/&gt;&lt;/svg&gt;
 &lt;span class=&quot;sr-only&quot;&gt;Menu&lt;/span&gt;&lt;/label&gt;
         &lt;span class=&quot;brand__name&quot; title=&quot;Auto-école du Centre&quot;&gt;Auto-école du Centre&lt;/span&gt;
@@ -4396,7 +4466,8 @@ h1 .badge { font-size: 0.8125rem; margin-left: 0.5rem; }
 
     &lt;label for=&quot;nav-toggle&quot; class=&quot;scrim&quot; aria-hidden=&quot;true&quot;&gt;&lt;/label&gt;
 
-    &lt;div class=&quot;sidebar&quot; id=&quot;sidebar&quot;&gt;
+    
+    &lt;aside class=&quot;sidebar&quot; id=&quot;sidebar&quot; aria-label=&quot;Menu&quot;&gt;
         &lt;a class=&quot;brand&quot; href=&quot;/portal&quot;&gt;
                             &lt;span class=&quot;brand__mark&quot; aria-hidden=&quot;true&quot;&gt;A&lt;/span&gt;
                         &lt;span class=&quot;brand__name&quot; title=&quot;Auto-école du Centre&quot;&gt;Auto-école du Centre&lt;/span&gt;
@@ -4464,7 +4535,7 @@ h1 .badge { font-size: 0.8125rem; margin-left: 0.5rem; }
 &lt;/button&gt;
             &lt;/form&gt;
         &lt;/footer&gt;
-    &lt;/div&gt;
+    &lt;/aside&gt;
 
     &lt;div class=&quot;main&quot;&gt;
         &lt;main class=&quot;page&quot; id=&quot;main&quot; tabindex=&quot;-1&quot;&gt;
@@ -4497,7 +4568,8 @@ h1 .badge { font-size: 0.8125rem; margin-left: 0.5rem; }
                         &lt;input type=&quot;hidden&quot; name=&quot;plan&quot; value=&quot;decouverte&quot;&gt;
                         &lt;button type=&quot;submit&quot; class=&quot;button button--block&quot; aria-describedby=&quot;plan-0-name&quot;&gt;Choisir cette offre&lt;/button&gt;
                     &lt;/form&gt;
-                            &lt;/article&gt;
+                    
+                                                &lt;/article&gt;
                     &lt;article class=&quot;tier is-current&quot;&gt;
                 &lt;span class=&quot;tier__flag&quot;&gt;Votre offre&lt;/span&gt;                &lt;h2 class=&quot;tier__name&quot; id=&quot;plan-1-name&quot;&gt;Pro&lt;/h2&gt;
                 
@@ -4532,7 +4604,8 @@ h1 .badge { font-size: 0.8125rem; margin-left: 0.5rem; }
                         &lt;input type=&quot;hidden&quot; name=&quot;plan&quot; value=&quot;fleet&quot;&gt;
                         &lt;button type=&quot;submit&quot; class=&quot;button button--block&quot; aria-describedby=&quot;plan-2-name&quot;&gt;Choisir cette offre&lt;/button&gt;
                     &lt;/form&gt;
-                            &lt;/article&gt;
+                    
+                                                &lt;/article&gt;
             &lt;/div&gt;
 
     &lt;p class=&quot;note&quot;&gt;Chaque offre indique son prix et &lt;strong&gt;ce qu&#039;elle compte&lt;/strong&gt;. Une limite d&#039;usage est un compteur
@@ -4540,6 +4613,7 @@ h1 .badge { font-size: 0.8125rem; margin-left: 0.5rem; }
         compté : la consommation est alors illimitée, et rien n&#039;est facturé au-delà du prix de l&#039;offre. Votre
         consommation se suit dans &lt;a href=&quot;/portal/usage&quot;&gt;Utilisation&lt;/a&gt;.&lt;/p&gt;
 
+    
     
                     &lt;/main&gt;
     &lt;/div&gt;

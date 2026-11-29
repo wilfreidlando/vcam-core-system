@@ -6,6 +6,7 @@ namespace Core\Billing\Presentation\Http\Controllers;
 
 use Core\Billing\Contracts\PayInvoice;
 use Core\Billing\Contracts\PayInvoiceCommand;
+use Core\Billing\Contracts\PayInvoiceResult;
 use Core\Billing\Presentation\Http\Controllers\Concerns\SerializesBillingViews;
 use Core\Billing\Presentation\Http\Requests\PayInvoiceRequest;
 use Core\Billing\Presentation\Http\Responses\BillingResponses;
@@ -87,9 +88,60 @@ final class PayInvoiceController
 
         return new JsonResponse([
             'payment' => $this->invoicePaymentView($result->payment),
+            // The two ids, named at the top level: `payment_id` is the
+            // PAYMENT (the one the routes of the `payment` module take),
+            // `attempt_id` is the attempt that carries it onto the
+            // receivable. Reading them inside `payment` alone is what
+            // sent testers to the wrong route (404 payment-not-found).
+            'payment_id' => $result->payment->paymentId,
+            'attempt_id' => $result->payment->id,
             'requires_action' => $result->requiresAction,
             'payment_url' => $result->paymentUrl,
-            'action_hint' => $result->actionHint,
+            'action_hint' => $this->hintWithThePaymentId($result->actionHint, $result->payment->paymentId),
+            'simulated' => $result->simulated,
+            'note' => $this->note($result),
         ], 201);
+    }
+
+    /**
+     * What the caller must know to go on — and not to look for a status
+     * that will never come.
+     *
+     * A **simulated** payment (ADR-0066) has no provider to ask: the
+     * reconciliation is a no-op on it, by construction. Its final state is
+     * the one the simulation sets. Saying so saves the tester the
+     * "simulate, then reconcile, and look for a final status" detour that
+     * cannot succeed.
+     */
+    private function note(PayInvoiceResult $result): ?string
+    {
+        if (! $result->simulated) {
+            return null;
+        }
+
+        return 'Simulated payment: it cannot be reconciled — its final status is the one the simulation sets (POST /v1/payments/'.$result->payment->paymentId.'/simulate).';
+    }
+
+    /**
+     * The hint the payer is given names the route to call — and the id
+     * to put in it.
+     *
+     * The two ids are not the same, and the mistake is expensive: the
+     * attempt that carries the payment on the invoice (`payment.id`) is
+     * not the payment (`payment.payment_id`), and the simulate route
+     * only knows the latter. A hint that keeps a `{id}` placeholder
+     * leaves the tester to guess which one to paste — and the wrong one
+     * answers `404 payment-not-found`.
+     *
+     * @param string|null $hint the hint as the provider worded it
+     * @param string $paymentId the id of the payment itself
+     */
+    private function hintWithThePaymentId(?string $hint, string $paymentId): ?string
+    {
+        if ($hint === null) {
+            return null;
+        }
+
+        return str_replace('{id}', $paymentId, $hint);
     }
 }

@@ -119,7 +119,14 @@ final class PortalPagesController
     {
         $who = $this->who($request);
 
-        return $this->page('portal::subscriptions', $who, ['subscriptions' => $this->workspace->subscriptions($who), 'nonce' => bin2hex(random_bytes(16))]);
+        return $this->page('portal::subscriptions', $who, [
+            'subscriptions' => $this->workspace->subscriptions($who),
+            // ADR-0137 §2 — a contract signed outside the portal already
+            // has its invoice: the page shows that bill instead of
+            // offering a gesture that could only be refused.
+            'factures' => $this->workspace->invoicesBySubscription($who),
+            'nonce' => bin2hex(random_bytes(16)),
+        ]);
     }
 
     public function invoices(Request $request): View
