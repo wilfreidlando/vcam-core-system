@@ -8,6 +8,15 @@
 > Registre complet : [`docs/audit/ecarts-recette-2026-10-29.md`](../audit/ecarts-recette-2026-10-29.md),
 > avec ses trois annexes (accessibilité, robustesse, sécurité).
 
+> **Session du 2026-11-29 — à lire aussi.** Le symptôme rapporté : « le Core appelle la
+> simulation, il réconcilie pour obtenir le statut financier final, et ça ne passe plus ».
+> Deux causes distinctes ont été trouvées : les **workers longs** (Horizon, scheduler) ne
+> relisent pas le code monté en volume (le poste de développement avait des processus
+> de 9 jours) — l'allocation du paiement, donc l'ouverture de la première période, se
+> faisait avec l'ancien code ; et la **réconciliation n'est pas un no-op** (elle l'est
+> pour un paiement *simulé*, par construction). Détail, preuve et verdict QA :
+> [§ Session du 2026-11-29](#session-du-2026-11-29--le-contrat-qui-ne-s-ouvre-plus).
+
 Session menée dans un vrai navigateur (Chrome, pilotage DevTools) contre la pile de développement,
 **en partant de la console de toute la plateforme** : on ne prépare aucune donnée à la main, on la crée
 par l'interface, puis on pilote l'API avec la clé émise dans l'interface, puis on vérifie ce que voit le
@@ -78,3 +87,115 @@ Ne **pas** lancer `make ci` pendant une session : il touche la base de développ
 * La livraison d'un webhook et l'envoi réel d'un message WhatsApp ne sont pas testables dans cet environnement
   (pas d'adresse publique, pas de WAHA) : couverts par les tests automatisés et la recette du kit.
 * Playwright n'est pas installé : la session est pilotée à la main et n'est pas rejouable en CI.
+
+## Session du 2026-11-29 — le contrat qui ne s'ouvre plus
+
+**Symptôme rapporté.** « Le Core appelle la simulation du paiement, il réconcilie pour obtenir
+le statut financier final, et ça ne passe plus. » Concrètement : la facture est **payée**,
+et pourtant le contrat reste `incomplete`, sans aucune période.
+
+Trois causes distinctes se cachaient derrière ce même symptôme. Elles sont séparées ici parce
+qu'elles ne se soignent pas de la même façon.
+
+### 1. Les workers longs ne relisent pas le code (la cause du symptôme)
+
+Le chemin qui ouvre la première période est **le relais de l'outbox** :
+`AllocateInvoicePaymentUseCase` → `$invoice->credit()` → `publishPaid()` →
+`SubscriptionPeriodSettler::settleThePeriodOf()` → ouverture de la période 1
+(`kind = paid`, `state = current`, ancrage à l'instant de l'argent) → confirmation du
+paiement de la période → passage du contrat `incomplete → active`
+(ADR-0137, `05440b6` du 2026-11-29 14:10).
+
+Ce relais tourne dans les **processus longs** : le worker Horizon et le conteneur scheduler.
+Or, sur un poste de développement, le code est **monté en volume** dans le conteneur : le
+processus PHP garde la classe chargée en mémoire depuis son démarrage. Le conteneur `app` ne
+change pas non plus : `php-fpm` recharge ses workers à chaque requête, donc l'API et le
+navigateur voyaient le nouveau code — pendant que la file et l'ordonnanceur continuaient
+d'exécuter **l'ancien**.
+
+| | avant le redémarrage | après |
+|---|---|---|
+| Worker/ordonnanceur démarrés le | 2026-11-19 | 2026-11-29 |
+| Code du relais (`settleThePeriodOf`) | pré-ADR-0137 | ADR-0137 |
+| Facture | `paid` | `paid` |
+| Période 1 | **aucune** | `seq 1 / kind paid / state current`, `paid_at` = instant de l'argent |
+| Contrat | `incomplete` | `active` |
+
+Ce n'est **pas** un problème d'opcache : `opcache.validate_timestamps=On`,
+`revalidate_freq=0`, `file_cache` non défini — l'opcache vérifie bien les horodatages. C'est
+la **durée de vie du processus** qui est en cause.
+
+> **Règle pour le poste de développement.** Après une modification de code, les workers longs
+> doivent être redémarrés, sinon ils exécutent l'ancien code en silence :
+> `docker restart core-system-horizon-1 core-system-scheduler-1` (ou `php artisan horizon:terminate`
+> depuis le conteneur `app`). En production ce piège n'existe pas : le déploiement construit
+> une **image** qui embarque le code et recrée **tous** les conteneurs
+> ([`vcam-infra-deploy`](../DEPLOIEMENT.md) § « Livrer une nouvelle version »).
+> Rappel du déploiement : les migrations sont un cas à part — elles passent par
+> `MIGRATE_CMD` (`templates/platform.env`), exécuté dans un conteneur éphémère avant le
+> redéploiement ; s'il n'est pas positionné, la base reste en retard sur le code.
+
+### 2. Réconcilier un paiement *simulé* ne peut pas aboutir
+
+`ReconcilePaymentUseCase` interroge le **provider** pour connaître l'état réel du paiement.
+Un paiement **simulé** n'a pas de provider à interroger : par construction (ADR-0066), la
+réconciliation est un **no-op** sur un paiement simulé. Seul
+`POST /v1/payments/{payment_id}/simulate` fait passer le paiement à `succeeded`, et c'est cet
+appel qui déclenche l'allocation. Enchaîner « simuler » puis « réconcilier » pour obtenir un
+statut final ne peut donc pas aboutir : le statut final est celui de la simulation.
+
+### 3. Deux identifiants, une seule route (`payment.id` ≠ `payment.payment_id`)
+
+`POST /v1/payments/{id}/simulate` ne connaît que l'identifiant **du paiement**
+(`payment.payment_id`). La tentative qui porte le paiement sur la facture a son propre
+identifiant (`payment.id`) : le coller dans la route répond `404 payment-not-found`.
+
+L'indice renvoyé par `POST /v1/invoices/{id}/pay` gardait un `{id}` à remplacer — le testeur
+devait deviner lequel des deux coller, et le mauvais répondait `404`. L'indice porte
+maintenant l'identifiant du paiement (correction dans
+`PayInvoiceController::hintWithThePaymentId()`, test `tests/Integration/InvoicePayHintTest.php`).
+
+### Parcours prouvé
+
+| Étape | Moyen | Résultat |
+|---|---|---|
+| Client + commande | API | contrat `incomplete`, aucune période |
+| « Recevoir la facture » | **navigateur** (Chrome, écran du poste) | facture émise |
+| « Payer » (canal + numéro) | **navigateur** | tentative créée, page « confirmez sur votre téléphone » |
+| Simulation | API `POST /v1/payments/{payment_id}/simulate` | paiement `succeeded` |
+| Relais de l'outbox | worker/ordonnanceur (redémarrés) | période 1 `paid`/`current`, contrat `active` |
+| Renouvellement | `ends_at` décalé dans le passé + `billing:advance-subscriptions` | « 1 renouvellement(s) préparé(s) », facture `FACT-2026-000010` émise |
+| Paiement du renouvellement | API | période 2 `paid` |
+| Bascule | `starts_at`/`ends_at` décalés + ordonnanceur | « 1 renouvelé(s) », période 1 `closed`, période 2 `current`, contrat toujours `active` |
+
+### QA navigateur (skill ECC `browser-qa`) — 2026-11-29
+
+Passe **en lecture seule** sur le portail client (client dont la facture est payée et
+l'abonnement actif), Chrome sur l'écran du poste.
+
+| Contrôle | Résultat |
+|---|---|
+| Erreurs console | **0** |
+| Réponses réseau ≥ 400 | **0** |
+| Débordement horizontal (375 / 768 / 1440 px) | **aucun** (`scrollWidth = clientWidth`) |
+| Facture « Payée » visible | ✔ |
+| Navigation clavier (Tab) | le focus atteint bien un lien (« Factures ») |
+| Audit axe-core | 3 violations « serious »/« moderate », **présentes sur les 4 pages** : `color-contrast`, `region`, et `definition-list` (accueil seul) |
+
+CSP du portail : `default-src 'none'` — une balise `<script>` injectée pour axe-core est
+refusée ; l'injection passe par `addInitScript`, qui précède le chargement de chaque page.
+
+**Verdict : SHIP WITH FIXES.** Aucun bloquant fonctionnel ; les trois écarts d'accessibilité
+(contraste, repères de page, `<dl>` mal ordonné sur l'accueil) restent à traiter — ils sont
+préexistants et indépendants du correctif d'indice.
+
+### Ce qui reste à décider
+
+* Corriger les trois écarts axe-core du portail (contraste des liens secondaires, un repère
+  `<main>` sur chaque page, ordre du `<dl>` de l'accueil).
+* Exposer `payment_id` au niveau supérieur de la réponse de `POST /v1/invoices/{id}/pay` —
+  aujourd'hui il n'est lisible que dans `payment.payment_id`, ce qui est la source de la
+  confusion.
+* Rappeler dans la réponse qu'un paiement simulé **ne se réconcilie pas** (au lieu de laisser
+  le testeur chercher un statut final qui ne viendra pas).
+

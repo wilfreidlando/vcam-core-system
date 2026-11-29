@@ -108,6 +108,17 @@ Les tableaux de bord du Core ont un sélecteur **Déploiement** (`prod` / `stagi
 | Callbacks provider rejetés | IP, signature ou secret invalide | fraude ou configuration provider |
 | File Horizon en retard | plus de 500 jobs pendant 10 min | conteneur `horizon` |
 
+> **Symptôme « la facture est payée mais le contrat reste inactif ».** L'imputation d'un
+> règlement sur une créance — donc l'ouverture de la première période et le passage du contrat
+> `incomplete → active` (ADR-0137) — se fait dans le **relais de l'outbox**, donc dans les
+> processus longs (`horizon`, `scheduler`). Si l'outbox est vide et que rien ne bouge, vérifier
+> que ces processus exécutent bien le code courant : sur un poste de développement, le code est
+> monté en volume et un worker démarré avant une modification continue d'exécuter l'ancien
+> code en silence — le redémarrer (`docker restart core-system-horizon-1
+> core-system-scheduler-1`, ou `php artisan horizon:terminate`) suffit. En production, le
+> déploiement recrée les conteneurs avec le code embarqué dans l'image : le piège n'y existe pas.
+> Détail et preuve : [recette navigateur](../specs/recette-navigateur.md#session-du-2026-11-29--le-contrat-qui-ne-s-ouvre-plus).
+
 ## Sondes
 
 - `GET /up` : vivacité. Le process PHP répond.

@@ -89,7 +89,30 @@ final class PayInvoiceController
             'payment' => $this->invoicePaymentView($result->payment),
             'requires_action' => $result->requiresAction,
             'payment_url' => $result->paymentUrl,
-            'action_hint' => $result->actionHint,
+            'action_hint' => $this->hintWithThePaymentId($result->actionHint, $result->payment->paymentId),
         ], 201);
+    }
+
+    /**
+     * The hint the payer is given names the route to call — and the id
+     * to put in it.
+     *
+     * The two ids are not the same, and the mistake is expensive: the
+     * attempt that carries the payment on the invoice (`payment.id`) is
+     * not the payment (`payment.payment_id`), and the simulate route
+     * only knows the latter. A hint that keeps a `{id}` placeholder
+     * leaves the tester to guess which one to paste — and the wrong one
+     * answers `404 payment-not-found`.
+     *
+     * @param string|null $hint the hint as the provider worded it
+     * @param string $paymentId the id of the payment itself
+     */
+    private function hintWithThePaymentId(?string $hint, string $paymentId): ?string
+    {
+        if ($hint === null) {
+            return null;
+        }
+
+        return str_replace('{id}', $paymentId, $hint);
     }
 }
